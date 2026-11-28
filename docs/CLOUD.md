@@ -10,6 +10,8 @@ Sign-in sessions are encrypted using Electron `safeStorage`. Passwords, refresh 
 
 ## Hosted sign-in
 
+After editing source configuration, run `npm run build` (or `npm start`, which builds automatically).
+
 Google sign-in uses the public website with PKCE, state verification, timeouts, and cancellation. The test build sets `hostedAuthUrl` to `https://wayfarer-website.vercel.app`. The adapter also defaults to this origin if the setting is absent. There is no automatic localhost fallback: if the public backend is unavailable, sign-in reports the failure instead of starting a different flow.
 
 The desktop opens the public page immediately with its public PKCE challenge, state and return scheme. The browser prepares the server request and shows connection failures with a retry action. It receives no secret verifier; the desktop verifies the returned state and the server verifies the challenge during code exchange.

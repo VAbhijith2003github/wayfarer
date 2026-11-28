@@ -5,10 +5,10 @@ window controls, element IDs, domain rules and local save format are preserved.
 
 ## Interface
 
-- `src/react/WorkspaceShell.jsx` contains the desktop shell in JSX.
+- `src/renderer/react/WorkspaceShell.jsx` contains the desktop shell in JSX.
 - `TimerPopup.jsx` and `AlarmPopup.jsx` render the floating countdown and alarm
   controls as React components, with local state and subscription cleanup.
-- `src/react/renderer.jsx` owns React render roots and component state for pages,
+- `src/renderer/react/renderer.jsx` owns React render roots and component state for pages,
   dialogs, virtualized history, calendar cells and contextual menus.
 - Existing view formatters are retained through an HTML-to-React adapter. These
   produce React elements, without `dangerouslySetInnerHTML`. They have not all

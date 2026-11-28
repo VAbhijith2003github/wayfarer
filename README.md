@@ -130,18 +130,37 @@ The preview syncs **tasks, projects, recurring schedules, journals, habits, comm
 
 Never point a test build at your personal profile. Saves, backups, passwords, refresh tokens, and service-account keys do not belong in Git.
 
+## Project structure
+
+```text
+wayfarer/
+├── src/
+│   ├── desktop/       Electron services, authentication and local storage
+│   ├── domain/        Shared task, recurrence, sync and timer rules
+│   ├── renderer/      Pages, features, styles and React components
+│   ├── assets/        Icons, images, fonts and audio
+│   ├── config/        Public Firebase configuration and client rules
+│   └── legacy/        Retained compatibility and optional feature modules
+├── tests/             Automated domain, cloud, UI and build checks
+├── scripts/           Build and test entry points
+├── docs/              Guides and architecture notes
+└── dist/              Generated application; ignored by Git
+```
+
+`npm run build` assembles a runnable app in `dist/`. `npm start` builds and opens it; `npm test` builds and tests that output. See [the structure guide](docs/STRUCTURE.md) for module boundaries.
+
 ## Find your way around the code
 
 | Start with | For |
 | :--- | :--- |
-| [`main.js`](main.js) Â· [`preload.js`](preload.js) | Windows, tray, desktop integration, and the app bridge |
-| [`ui.js`](ui.js) Â· [`game.js`](game.js) | Interface, focus sessions, completion, and progress rules |
-| [`planner.js`](planner.js) Â· [`recurrence.js`](recurrence.js) | Daily planning and recurring tasks |
-| [`journal.js`](journal.js) Â· [`habits.js`](habits.js) | Journaling and habit tracking |
-| [`workspace-sync.js`](workspace-sync.js) Â· [`cloud-account.js`](cloud-account.js) | Synced records, accounts, and cloud requests |
-| [`live-timer.js`](live-timer.js) Â· [`power-pause.js`](power-pause.js) | Shared timers and durable sleep pauses |
-| [`hosted-sign-in.js`](hosted-sign-in.js) | Public-site sign-in handoff |
-| [`README.txt`](README.txt) | Existing user guide, XP rules, and update notes |
+| [`main.js`](src/desktop/main.js) Â· [`preload.js`](src/desktop/preload.js) | Windows, tray, desktop integration, and the app bridge |
+| [`ui.js`](src/renderer/ui.js) Â· [`game.js`](src/domain/game.js) | Interface, focus sessions, completion, and progress rules |
+| [`planner.js`](src/renderer/features/planner.js) Â· [`recurrence.js`](src/domain/recurrence.js) | Daily planning and recurring tasks |
+| [`journal.js`](src/renderer/features/journal.js) Â· [`habits.js`](src/renderer/features/habits.js) | Journaling and habit tracking |
+| [`workspace-sync.js`](src/domain/workspace-sync.js) Â· [`cloud-account.js`](src/desktop/cloud/cloud-account.js) | Synced records, accounts, and cloud requests |
+| [`live-timer.js`](src/domain/live-timer.js) Â· [`power-pause.js`](src/desktop/power/power-pause.js) | Shared timers and durable sleep pauses |
+| [`hosted-sign-in.js`](src/desktop/cloud/hosted-sign-in.js) | Public-site sign-in handoff |
+| [`README.txt`](docs/USER_GUIDE.txt) | Existing user guide, XP rules, and update notes |
 
 ## One product, two repositories
 
