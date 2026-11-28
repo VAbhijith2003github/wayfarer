@@ -55,9 +55,9 @@ let afterDialogSave;
 let taskSaveNotice;
 
 function notify(message) {
-  $('#notice').textContent = message;
+  window.wayfarerReact.text($('#notice'), message);
   clearTimeout(noticeTimer);
-  noticeTimer = setTimeout(() => { $('#notice').textContent = ''; }, 5000);
+  noticeTimer = setTimeout(() => { window.wayfarerReact.text($('#notice'), ''); }, 5000);
 }
 
 let progressPath = '';
@@ -119,7 +119,7 @@ function syncPopup(reopen = false) {
 
 function updateRankPanel() {
   const xp = xpTotal(state), tier = tierOf(xp);
-  $('#sidebar-progress').innerHTML = `<span class="eyebrow">Tier ${tier.index+1} of ${productivityTiers.length}</span><strong>${tier.name}</strong><small>${xp.toLocaleString()} XP</small>`;
+  window.wayfarerReact.render($('#sidebar-progress'), `<span class="eyebrow">Tier ${tier.index+1} of ${productivityTiers.length}</span><strong>${tier.name}</strong><small>${xp.toLocaleString()} XP</small>`);
 }
 function tierPanel() {
   const xp = xpTotal(state), tier = tierOf(xp);
@@ -199,6 +199,7 @@ function save() {
   if (!saved) {
     notify('Wayfarer could not save your latest changes. Check the Progress folder and available storage.');
   }
+  if (saved) window.dispatchEvent(new Event('wayfarer-state-saved'));
   return saved;
 }
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -451,9 +452,9 @@ function renderHistoryRows(panel, scrollTop = panel.scrollTop) {
   panel.dataset.firstRow = first;
   panel.querySelector('[data-history-before]').style.height = first * rowHeight + 'px';
   panel.querySelector('[data-history-after]').style.height = (entries.length - end) * rowHeight + 'px';
-  panel.querySelector('[data-history-rows]').innerHTML = entries.slice(first, end).map((entry, index) => `
+  window.wayfarerReact.render(panel.querySelector('[data-history-rows]'), entries.slice(first, end).map((entry, index) => `
     <div class="quest row between history-entry" role="listitem" aria-posinset="${first + index + 1}"
-      aria-setsize="${entries.length}">${renderEntry(entry)}</div>`).join('');
+      aria-setsize="${entries.length}">${renderEntry(entry)}</div>`).join(''));
 }
 
 boardView.addEventListener('scroll', event => {
@@ -688,7 +689,7 @@ function render(now = Date.now()) {
   const day = dayInfo(state, now);
   const todayIds = state.days[day.key]?.quests ?? [];
   const today = todayCommitments(day.key);
-  $('#location').innerHTML = '<span class="location-parent">Workspace</span><span class="location-divider">/</span><span class="location-current">' + names[page] + '</span>';
+  window.wayfarerReact.render($('#location'), '<span class="location-parent">Workspace</span><span class="location-divider">/</span><span class="location-current">' + names[page] + '</span>');
   if (lastRenderedPage !== page) {
     window.scrollTo(0, 0);
     lastRenderedPage = page;
@@ -698,23 +699,23 @@ function render(now = Date.now()) {
     if (item.dataset.page === page) item.setAttribute('aria-current', 'page');
     else item.removeAttribute('aria-current');
   });
-  if (page === 'camp') $('#view').innerHTML = camp(day, today, now);
+  if (page === 'camp') window.wayfarerReact.render($('#view'), camp(day, today, now));
   if (page === 'quests') {
     const previousDate = $('#planner-date')?.value;
     const offset = previousDate === (plannerDate ?? dateKey(now)) ? $('.planner-scroll')?.scrollTop : undefined;
-    $('#view').innerHTML = questBoard(todayIds, day, now);
+    window.wayfarerReact.render($('#view'), questBoard(todayIds, day, now));
     mountPlanner(offset);
   }
   if (page === 'journal') {
-    $('#view').innerHTML = journal();
+    window.wayfarerReact.render($('#view'), journal());
     const title = $('#journal-page-title');
     title.style.height = 'auto';
     title.style.height = title.scrollHeight + 'px';
   }
-  if (page === 'habits') $('#view').innerHTML = habitTracker();
+  if (page === 'habits') window.wayfarerReact.render($('#view'), habitTracker());
   if (page === 'history') {
     const offsets = new Map([...boardView.querySelectorAll('[data-history-scroll]')].map(panel => [panel.dataset.historyScroll, panel.scrollTop]));
-    $('#view').innerHTML = `<div class="reports-layout">
+    window.wayfarerReact.render($('#view'), `<div class="reports-layout">
     <section class="reports-focus" aria-label="Focus analytics">${chronicle()}</section>
     <section class="reports-group" aria-labelledby="report-insights-title">
       <h2 id="report-insights-title">Performance insights</h2>${dashboardInsights(now, 'reports')}
@@ -722,7 +723,7 @@ function render(now = Date.now()) {
     <section class="reports-group" aria-labelledby="report-history-title">
       <h2 id="report-history-title">Activity history</h2><div class="report-histories">${history()}</div>
     </section>
-  </div>`;
+  </div>`);
     boardView.querySelectorAll('[data-history-scroll]').forEach(panel => {
       const offset = offsets.get(panel.dataset.historyScroll) ?? 0;
       const total = historySources.get(panel.dataset.historyScroll).entries.length * historyRowHeight;
@@ -732,16 +733,17 @@ function render(now = Date.now()) {
     });
   } else historySources.clear();
   mountReportChart();
-  if (page === 'settings') $('#view').innerHTML = settings();
+  if (page === 'settings') window.wayfarerReact.render($('#view'), settings());
   if (page === 'notifications') mountNotificationCentre(now);
   if (page === 'clock-tools') {
-    $('#view').innerHTML = clockPage(now);
+    window.wayfarerReact.render($('#view'), clockPage(now));
     paintClockTools(state.clock, now);
   }
   updateNotificationCount();
 
   updateClock(now);
   updateAudioStatus();
+  window.dispatchEvent(new Event('wayfarer-state-saved'));
 }
 
 function openDialog(title, fields, label, submit, layout = '', headerAction = '', afterSave = null) {
@@ -751,9 +753,9 @@ function openDialog(title, fields, label, submit, layout = '', headerAction = ''
   submitDialog = submit;
   afterDialogSave = afterSave;
   const heading = `<h2>${title}</h2>`;
-  $('#form').innerHTML = `${headerAction ? `<div class="task-dialog-header">${heading}${headerAction}</div>` : heading}${fields}<div class="actions">
+  window.wayfarerReact.render($('#form'), `${headerAction ? `<div class="task-dialog-header">${heading}${headerAction}</div>` : heading}${fields}<div class="actions">
   ${label ? `<button class="primary">${label}</button>` : ''}
-  ${button('dismiss', label ? 'Cancel' : 'Close')}</div>`;
+  ${button('dismiss', label ? 'Cancel' : 'Close')}</div>`);
   if (dialog.open) {
     $('#form [autofocus]')?.focus({ preventScroll: true });
     animateLayoutResize($('#form'), previousHeight);
@@ -980,7 +982,7 @@ function recordNotification(title, body = '', now = Date.now()) {
 
 function mountNotificationCentre(now) {
   const top = boardView.querySelector('[data-history-scroll="notifications"]')?.scrollTop ?? 0;
-  boardView.innerHTML = notificationCentre(now);
+  window.wayfarerReact.render(boardView, notificationCentre(now));
   const panel = boardView.querySelector('[data-history-scroll="notifications"]');
   if (!panel) return;
   const total = (state.notifications?.length ?? 0) * 96;
