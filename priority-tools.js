@@ -131,8 +131,8 @@ function moveCalendarQuest(id,date){
  const quest=state.quests.find(q=>q.id===id&&!q.deletedAt&&!q.recurrenceHidden);
  if(!quest||!validQuestDate(date)||questDisplayDate(state,quest)===date)return;
  scheduleUndo={id,from:quest.plannedDate,to:date};quest.plannedDate=date;save();render();
- clearTimeout(noticeTimer);$('#notice').innerHTML='<span>Quest moved to '+escapeHtml(dayLabel(date))+'.</span> <button type="button" data-priority="undo-schedule">Undo</button>';
- noticeTimer=setTimeout(()=>{$('#notice').textContent=''},10000);
+ clearTimeout(noticeTimer);window.wayfarerReact.render($('#notice'), '<span>Quest moved to '+escapeHtml(dayLabel(date))+'.</span> <button type="button" data-priority="undo-schedule">Undo</button>');
+ noticeTimer=setTimeout(()=>{window.wayfarerReact.text($('#notice'),'')},10000);
 }
 let calendarDrag=null;let calendarScroll=null;let suppressCalendarClick=0;
 function calendarTarget(x,y){return document.elementFromPoint(x,y)?.closest('[data-calendar-day]')}

@@ -34,7 +34,7 @@ function cloudAccountPanel() {
         <button type="button" data-cloud-task="sample" ${busy ? 'disabled' : ''}>Add sample task</button>
         <button type="button" data-cloud-task="sync" class="primary" ${busy ? 'disabled' : ''}>${cloudTaskSyncBusy ? 'Syncing…' : sync?.enabled ? 'Sync now' : 'Enable cloud sync'}</button>
       </div><p class="muted small">Enabling sync uploads records from this test profile to your Firebase account. Offline edits stay on this device until sync succeeds. Latest cloud write wins.</p>
-      <p id="cloud-task-sync-status" role="status">${escapeHtml(cloudTaskSyncMessage || (sync?.enabled ? 'Cloud sync enabled. Changes sync every 30 seconds while signed in.' : 'Cloud sync is off.'))}</p></div>` : cloudPasswordReset ? cloudPasswordResetPanel() :
+      <p id="cloud-task-sync-status" role="status">${escapeHtml(cloudTaskSyncMessage || (sync?.enabled ? 'Cloud sync enabled. Changes sync automatically while signed in.' : 'Cloud sync is off.'))}</p></div>` : cloudPasswordReset ? cloudPasswordResetPanel() :
       `<form id="cloud-sign-in-form" class="cloud-sign-in-form">
       <label>Email<input name="email" type="email" autocomplete="username" maxlength="254" required ${cloudAccountBusy ? 'disabled' : ''}></label>
       <label>Password<input name="password" type="password" autocomplete="current-password" maxlength="4096" required ${cloudAccountBusy ? 'disabled' : ''}></label>
@@ -76,6 +76,7 @@ async function runCloudAccount(action, email, password) {
     password = '';
     cloudAccountBusy = false;
     cloudGooglePending = false;
+    window.dispatchEvent(new Event('wayfarer-state-saved'));
     if (page === 'settings') render();
   }
 }
@@ -145,23 +146,8 @@ async function runTaskSync() {
       captureWorkspaceSync(state, id);
       if (!save()) throw Error('Could not save sync progress locally.');
     }
-    let token = '';
-    let received = 0;
-    const downloaded = [];
-    const pageTokens = new Set();
-    do {
-      const result = await window.wayfarerCloudAccount.downloadWorkspace(token);
-      if (!validScope()) return;
-      if (result.error) throw Error(result.error);
-      captureWorkspaceSync(state, id);
-      downloaded.push(...result.records);
-      token = result.nextPageToken;
-      if (token && pageTokens.has(token)) throw Error('Cloud task paging could not finish. Retry sync.');
-      pageTokens.add(token);
-    } while (token);
-    captureWorkspaceSync(state, id);
-    received = acceptWorkspaceSync(state, downloaded);
-    remoteChanged = received;
+    // Incoming records are applied by the live React subscription, not a full download.
+    const received = 0;
     sync.lastSynced = Date.now();
     if (!save()) throw Error('Could not save sync progress locally.');
     const pending = Object.keys(sync.pending).length;
@@ -173,8 +159,10 @@ async function runTaskSync() {
       const current = await window.wayfarerCloudAccount.status().catch(() => null);
       if (current && validScope()) cloudAccountUser = current.user ?? null;
     }
+    return { error: error.message, code: /quota/i.test(error.message) ? 'quota' : 'connection' };
   } finally {
     cloudTaskSyncBusy = false;
+    window.dispatchEvent(new Event('wayfarer-state-saved'));
     if (state === workspace && state.cloudWorkspaceSync === sync && !restoringBackup) {
       cloudSyncRefresh(remoteChanged > 0);
     }
@@ -229,7 +217,7 @@ document.addEventListener('click', event => {
   }
   if (action) runCloudAccount(action);
   const taskAction = event.target.closest('[data-cloud-task]')?.dataset.cloudTask;
-  if (taskAction === 'sync') runTaskSync();
+  if (taskAction === 'sync') { window.dispatchEvent(new Event('wayfarer-sync-retry')); runTaskSync(); }
   if (taskAction === 'sample' && cloudAccountUser && !cloudAccountBusy && !cloudTaskSyncBusy) {
     state.quests.push({ id: id(), title: 'Cloud sync sample', description: 'Edit this task on either test device to try sync.',
       target: 25, focus: 0, completed: null, created: Date.now(), project: null });
@@ -239,12 +227,10 @@ document.addEventListener('click', event => {
 
 if (window.wayfarerCloudAccount) {
   document.title = 'Wayfarer Test — Device ' + window.wayfarerCloudAccount.device;
-  window.addEventListener('online', () => { if (state.cloudWorkspaceSync?.enabled) runTaskSync(); });
-  setInterval(() => { if (state.cloudWorkspaceSync?.enabled) runTaskSync(); }, 30000);
   window.wayfarerCloudAccount.status().then(result => {
     cloudAccountUser = result.user ?? null;
     page = 'settings';
     render();
-    if (state.cloudWorkspaceSync?.enabled && cloudAccountUser) runTaskSync();
+    window.dispatchEvent(new Event('wayfarer-state-saved'));
   }).catch(() => notify('Cloud account settings could not load. Reopen the test app.'));
 }

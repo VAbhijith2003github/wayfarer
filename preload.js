@@ -1,4 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
+let latestTimerSnapshot;
+ipcRenderer.on('timer:snapshot', (_, snapshot) => { latestTimerSnapshot = snapshot; });
 contextBridge.exposeInMainWorld('wayfarerPower', {
   pending: () => ipcRenderer.invoke('power:pending'),
   acknowledge: id => ipcRenderer.send('power:ack', id),
@@ -19,7 +21,14 @@ if (process.argv.includes('--wayfarer-cloud-test')) {
     uploadWorkspace: records => ipcRenderer.invoke('cloud-account:upload-workspace', records),
     downloadWorkspace: token => ipcRenderer.invoke('cloud-account:download-workspace', token),
     getLiveTimer: () => ipcRenderer.invoke('cloud-account:live-timer'),
-    commandLiveTimer: command => ipcRenderer.invoke('cloud-account:live-timer-command', command)
+    commandLiveTimer: command => ipcRenderer.invoke('cloud-account:live-timer-command', command),
+    watch: force => ipcRenderer.invoke('cloud-account:watch', force),
+    unwatch: () => ipcRenderer.invoke('cloud-account:unwatch'),
+    onChange: callback => {
+      const handler = (_, event) => callback(event);
+      ipcRenderer.on('cloud-account:change', handler);
+      return () => ipcRenderer.removeListener('cloud-account:change', handler);
+    }
   });
 }
 
@@ -43,7 +52,12 @@ contextBridge.exposeInMainWorld('wayfarerTimer', {
   onToggle: callback => ipcRenderer.on('timer:toggle-request', (_, expected) => callback(expected)),
   dismiss: () => ipcRenderer.send('timer:dismiss'),
   onVisibility: callback => ipcRenderer.on('timer:visibility', (_, visible) => callback(visible)),
-  subscribe: callback => ipcRenderer.on('timer:snapshot', (_, snapshot) => callback(snapshot))
+  subscribe: callback => {
+    const handler = (_, snapshot) => callback(snapshot);
+    ipcRenderer.on('timer:snapshot', handler);
+    if (latestTimerSnapshot !== undefined) callback(latestTimerSnapshot);
+    return () => ipcRenderer.removeListener('timer:snapshot', handler);
+  }
 });
 
 

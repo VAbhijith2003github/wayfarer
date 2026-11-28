@@ -10,6 +10,9 @@ function createCloudAccount(config, allowedUid, request = fetch, options = {}) {
   let signingIn = false;
   let googleAbort;
   let resettingPassword = false;
+  let realtime;
+
+  function stopWatching() { realtime?.stop(); }
 
   function status() {
     if (session && session.expiresAt <= clock() && !session.refreshToken) session = null;
@@ -65,6 +68,10 @@ function createCloudAccount(config, allowedUid, request = fetch, options = {}) {
       return databaseRequest(suffix, { ...options, renewed: true });
     }
     if (response.status === 403) throw Error('Firestore denied task sync. Check the published rules.');
+    if (response.status === 429) {
+      const error = Error('Cloud quota reached. Your changes remain saved on this device. Retry when quota is available.');
+      error.code = 'quota'; throw error;
+    }
     return response;
   }
 
@@ -82,6 +89,17 @@ function createCloudAccount(config, allowedUid, request = fetch, options = {}) {
 
   return {
     status,
+    async watch(emit, force = false) {
+      if (!status().user) throw Error('Sign in before connecting live sync.');
+      if (!realtime) {
+        const { createRealtimeClient, createRealtimeSession } = require('./cloud-realtime');
+        realtime = createRealtimeSession({ connect: options.connectRealtime ?? createRealtimeClient(config),
+          credentials: async () => { await freshSession(); return { ...session }; }, now: clock });
+      }
+      await realtime.start(emit, force);
+      return { connected: true };
+    },
+    stopWatching,
     getLiveTimer: readLiveTimer,
     async commandLiveTimer(command) {
       if (!command || !/^[A-Za-z0-9_-]{1,180}$/.test(command.operationId) ||
@@ -141,7 +159,7 @@ function createCloudAccount(config, allowedUid, request = fetch, options = {}) {
       const result = await response.json();
       return { ...value, version: result.writeResults[0].updateTime };
     },
-    close() { revision++; googleAbort?.abort(); },
+    close() { stopWatching(); revision++; googleAbort?.abort(); },
     async renewSession() { await freshSession(true); return status(); },
     async signInHosted(authorize) {
       if (signingIn) throw Error('Sign-in is already in progress.');
@@ -288,6 +306,7 @@ function createCloudAccount(config, allowedUid, request = fetch, options = {}) {
       return { records, nextPageToken: data.nextPageToken ?? '' };
     },
     signOut() {
+      stopWatching();
       revision++;
       googleAbort?.abort();
       session = null;

@@ -5,10 +5,22 @@
   "private": true,
   "main": "main.js",
   "scripts": {
-    "start": "electron .",
-    "test": "node --test"
+    "start": "npm run build && electron .",
+    "test": "npm run build && node --test",
+    "build": "node scripts/build-react.cjs"
   },
   "devDependencies": {
-    "electron": "41.7.1"
+    "electron": "41.7.1",
+    "esbuild": "0.28.2",
+    "jsdom": "29.1.1"
+  },
+  "dependencies": {
+    "firebase": "13.4.0",
+    "html-react-parser": "6.1.10",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "1.14.7"
   }
 }

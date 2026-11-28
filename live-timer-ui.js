@@ -3,6 +3,7 @@
 let cloudLiveBusy = false;
 let cloudLiveApplying = false;
 let cloudLiveReplayClick = false;
+let cloudLiveRequested = false;
 const cloudLiveEnabled = () => Boolean(window.wayfarerCloudAccount && state.cloudWorkspaceSync?.enabled && cloudAccountUser && !restoringBackup);
 
 async function receiveLiveTimer(snapshot, workspace, uid) {
@@ -37,7 +38,8 @@ async function receiveLiveTimer(snapshot, workspace, uid) {
 }
 
 async function syncLiveTimer() {
-  if (!cloudLiveEnabled() || cloudLiveBusy || cloudLiveApplying) return;
+  if (!cloudLiveEnabled()) return;
+  if (cloudLiveBusy || cloudLiveApplying) { cloudLiveRequested = true; return; }
   cloudLiveBusy = true;
   const workspace = state, uid = cloudAccountUser.uid;
   try {
@@ -58,7 +60,10 @@ async function syncLiveTimer() {
     }
   } catch (error) {
     if (state === workspace) state.cloudWorkspaceSync.liveError = error.message;
-  } finally { cloudLiveBusy = false; }
+  } finally {
+    cloudLiveBusy = false;
+    if (cloudLiveRequested) { cloudLiveRequested = false; queueMicrotask(syncLiveTimer); }
+  }
 }
 
 async function runSharedTimerAction(action, questId) {
@@ -115,7 +120,10 @@ async function runSharedTimerAction(action, questId) {
     page = 'camp'; render();
     return true;
   } catch (error) { notify(error.message); return false; }
-  finally { cloudLiveBusy = false; }
+  finally {
+    cloudLiveBusy = false;
+    if (cloudLiveRequested) { cloudLiveRequested = false; queueMicrotask(syncLiveTimer); }
+  }
 }
 
 document.addEventListener('click', event => {
@@ -145,8 +153,4 @@ document.addEventListener('click', event => {
   });
 }, true);
 
-if (window.wayfarerCloudAccount) {
-  setInterval(syncLiveTimer, 3000);
-  window.addEventListener('online', syncLiveTimer);
-  window.addEventListener('focus', syncLiveTimer);
-}
+// React's sync controller listens for remote changes and schedules one expiry.

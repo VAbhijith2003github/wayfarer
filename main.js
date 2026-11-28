@@ -57,7 +57,7 @@ if (!app.requestSingleInstanceLock()) {
       const accountHandler = (channel, handler) => ipcMain.handle(channel, async (event, ...args) => {
         if (event.sender !== mainWindow?.webContents) return { error: 'Open account settings in the main window.' };
         try { return await handler(...args); }
-        catch (error) { return { error: error.message }; }
+        catch (error) { return { error: error.message, ...(error.code === 'quota' ? { code: 'quota' } : {}) }; }
       });
       accountHandler('cloud-account:status', () => account.status());
       accountHandler('cloud-account:sign-in', (email, password) => account.signIn(email, password));
@@ -80,6 +80,11 @@ if (!app.requestSingleInstanceLock()) {
       accountHandler('cloud-account:download-workspace', token => account.downloadWorkspace(token));
       accountHandler('cloud-account:live-timer', () => account.getLiveTimer());
       accountHandler('cloud-account:live-timer-command', command => account.commandLiveTimer(command));
+      const sendCloudChange = change => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('cloud-account:change', change);
+      };
+      accountHandler('cloud-account:watch', force => account.watch(sendCloudChange, force === true));
+      accountHandler('cloud-account:unwatch', () => { account.stopWatching(); return { connected: false }; });
       app.once('before-quit', () => account.close());
     }
     const powerPause = require('./power-pause').createPowerPause({ directory: app.getPath('userData'), store, powerMonitor,

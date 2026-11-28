@@ -173,9 +173,9 @@ function updateClockTools(now) {
         if (timerFinished) {
           const form = $('#clock-timer-form');
           form.querySelectorAll('input').forEach(input => { input.disabled = false; });
-          form.querySelector('[data-action="clock-pause-timer"]').outerHTML = '<button class="primary" type="submit">Start</button>';
+          render();
         }
-        $('#clock-alarm-list').innerHTML = clockAlarms(clock);
+        window.wayfarerReact.render($('#clock-alarm-list'), clockAlarms(clock));
         notify(alerts.at(-1).title);
       }
     } else {
@@ -345,7 +345,7 @@ function handleClockAction(action, key, now) {
     if (alarm.enabled && at <= now) alarm.at = nextAlarmOccurrence(alarm.time, alarm.weekdays, now, now);
     if (!save()) Object.assign(alarm, { enabled, at });
     const toggle = document.activeElement;
-    $('#clock-alarm-list').innerHTML = clockAlarms(clock);
+    window.wayfarerReact.render($('#clock-alarm-list'), clockAlarms(clock));
     if (toggle?.dataset.action === 'clock-toggle-alarm') {
       $('#clock-alarm-list').querySelector('[data-id="' + CSS.escape(key) + '"]')?.focus();
     }
@@ -353,7 +353,7 @@ function handleClockAction(action, key, now) {
   } else if (action === 'clock-delete-alarm') {
     clock.alarms = clock.alarms.filter(alarm => alarm.id !== key);
     save();
-    $('#clock-alarm-list').innerHTML = clockAlarms(clock);
+    window.wayfarerReact.render($('#clock-alarm-list'), clockAlarms(clock));
     return;
   } else return;
   save();

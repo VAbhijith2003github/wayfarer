@@ -366,7 +366,7 @@ function placeJournalCaret(editor, offset = null) {
 }
 
 function refreshJournalEditor(key, offset = null) {
-  document.querySelector('#journal-editor').innerHTML = journalEditor();
+  window.wayfarerReact.render(document.querySelector('#journal-editor'), journalEditor());
   placeJournalCaret(document.querySelector('[data-block-text="' + key + '"]'), offset);
 }
 
@@ -381,12 +381,12 @@ function openJournalMenu(key, insert) {
   if (!row) return;
   const menu = document.querySelector('#journal-block-menu');
   journalMenu = { key, insert };
-  menu.innerHTML = `<div class="journal-menu-label">${insert ? 'Insert a block' : 'Turn into'}</div>` +
+  window.wayfarerReact.render(menu, `<div class="journal-menu-label">${insert ? 'Insert a block' : 'Turn into'}</div>` +
     Object.entries(blockTypes).map(([type, label]) =>
       `<button type="button" role="menuitem" data-block-type="${type}"><span>${blockIcons[type]}</span>${label}</button>`).join('') +
     (insert ? '' : '<div class="journal-menu-divider"></div>' +
       [['duplicate', 'Duplicate'], ['up', 'Move up'], ['down', 'Move down'], ['remove', 'Delete block']].map(([action, label]) =>
-        `<button type="button" role="menuitem" data-editor="${action}" data-block="${key}">${label}</button>`).join(''));
+        `<button type="button" role="menuitem" data-editor="${action}" data-block="${key}">${label}</button>`).join('')));
   menu.hidden = false;
   const rect = row.getBoundingClientRect();
   menu.style.left = Math.max(12, Math.min(rect.left, innerWidth - 240)) + 'px';
@@ -742,12 +742,10 @@ function monthCalendar() {
 function refreshCalendarCell() {
   const cell = document.querySelector('.calendar-day[data-key="' + journalDay + '"]');
   if (!cell) return;
-  const page = document.createElement('template');
-  page.innerHTML = monthCalendar();
-  const updated = page.content.querySelector('.calendar-day[data-key="' + journalDay + '"]');
-  if (!updated) return;
-  cell.replaceChildren(...updated.childNodes);
-  cell.setAttribute('aria-label', updated.getAttribute('aria-label'));
+  const title = state.journalTitles?.[journalDay]?.trim();
+  const label = title || (journalBlocks(journalDay).some(block => block.text.trim()) ? 'Untitled journal' : '');
+  window.wayfarerReact.render(cell, `<span class="calendar-number ${journalDay === dateKey(Date.now()) ? 'calendar-today' : ''}">${Number(journalDay.slice(-2))}</span>${label ? `<span class="calendar-preview">${escapeHtml(label)}</span>` : ''}`);
+  cell.setAttribute('aria-label', `${dayLabel(journalDay)}, ${label || 'empty'}`);
 }
 
 

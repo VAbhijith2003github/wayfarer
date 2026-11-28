@@ -119,13 +119,13 @@ function mountReportChart() {
     lastSlice = slice;
     svg.style.left = first * slot + 'px';
     svg.setAttribute('width', (last - first) * slot);
-    svg.innerHTML = Array.from({ length: last - first }, (_, offset) => {
+    window.wayfarerReact.render(svg, Array.from({ length: last - first }, (_, offset) => {
       const index = first + offset;
       const x = offset * slot;
       return `<g class="report-bucket${index === active ? ' report-bucket-active' : ''}" data-index="${index}">
         <rect class="report-bucket-hit" x="${x}" y="0" width="${slot}" height="110" rx="3"/>
         ${chartBar(report.daily.get(index) ?? 0, x, slot, max)}</g>`;
-    }).join('');
+    }).join(''));
   }
 
   panel.addEventListener('scroll', draw, { passive: true });

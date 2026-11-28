@@ -1,18 +1,18 @@
-<p align="center"><img src="docs/images/banner.svg" alt="Wayfarer — your day, brought together. An illustrated focus timer and daily plan." width="100%"></p>
+<p align="center"><img src="docs/images/banner.svg" alt="Wayfarer â€” your day, brought together. An illustrated focus timer and daily plan." width="100%"></p>
 
-<h1 align="center">Wayfarer · Desktop</h1>
+<h1 align="center">Wayfarer Â· Desktop</h1>
 <p align="center">A personal Windows workspace for plans, focused work, and the little things that add up.</p>
 
 <p align="center">
   <a href="https://github.com/VAbhijith2003github/wayfarer/actions/workflows/test.yml"><img src="https://github.com/VAbhijith2003github/wayfarer/actions/workflows/test.yml/badge.svg" alt="Desktop test status"></a>
-  &nbsp; <kbd>Windows</kbd> &nbsp; <kbd>Electron</kbd> &nbsp; <kbd>Node 22+</kbd> &nbsp; <kbd>Local-first</kbd>
+  &nbsp; <kbd>Windows</kbd> &nbsp; <kbd>Electron</kbd> &nbsp; <kbd>Node 24.12+</kbd> &nbsp; <kbd>Local-first</kbd>
 </p>
 
 <p align="center">
-  <a href="#your-workspace">Explore</a> ·
-  <a href="#start-here">Run locally</a> ·
-  <a href="#cloud-with-clear-boundaries">Cloud preview</a> ·
-  <a href="docs/CLOUD.md">Sign-in guide</a> ·
+  <a href="#your-workspace">Explore</a> Â·
+  <a href="#start-here">Run locally</a> Â·
+  <a href="#cloud-with-clear-boundaries">Cloud preview</a> Â·
+  <a href="docs/CLOUD.md">Sign-in guide</a> Â·
   <a href="https://github.com/VAbhijith2003github/wayfarer-website">Website repository</a>
 </p>
 
@@ -24,7 +24,7 @@
 
 | Space | What you can do |
 | :--- | :--- |
-| **Today’s overview** | See your plan, focus time, habits, and completed tasks together. |
+| **Todayâ€™s overview** | See your plan, focus time, habits, and completed tasks together. |
 | **Tasks & projects** | Organize work in Kanban, calendar, list, or timeline; add recurring tasks and scheduled time blocks. |
 | **Focus** | Start focus and breaks, choose ambient sounds, use full screen, or keep a small pop-out timer nearby. |
 | **Journal** | Write daily pages with rich blocks and return through the calendar. |
@@ -45,10 +45,10 @@ flowchart LR
 | Area | Status |
 | :--- | :--- |
 | Local desktop workspace | Available in the current app |
-| Cloud data sync | Private preview · configured test account only |
+| Cloud data sync | Private preview Â· configured test account only |
 | Shared focus & break timers | Implemented in the cloud preview |
-| Pause on sleep | Implemented · stays paused after wake until you resume |
-| Public-site desktop sign-in | Adapter implemented · deployment and live handoff check still required |
+| Pause on sleep | Implemented Â· stays paused after wake until you resume |
+| Public-site desktop sign-in | Adapter implemented Â· deployment and live handoff check still required |
 | Public multi-user cloud access | Not open yet |
 | End-to-end encryption & account deletion | Not implemented yet |
 | Public installer | Not published by this repository |
@@ -60,7 +60,7 @@ flowchart LR
 
 ### 1. Get the source
 
-You’ll need **Windows, Git, Node.js 22+**, and access to this private repository.
+Youâ€™ll need **Windows, Git, Node.js 24.12+**, and access to this private repository.
 
 ```powershell
 git clone https://github.com/VAbhijith2003github/wayfarer.git
@@ -70,7 +70,7 @@ npm install
 
 ### 2. Open a separate development workspace
 
-Keep development separate from your installed app’s data:
+Keep development separate from your installed appâ€™s data:
 
 ```powershell
 $testProfile = Join-Path $env:LOCALAPPDATA 'WayfarerDev\Device-A'
@@ -105,7 +105,7 @@ The suite covers planning, recurrence, history, backups, cloud conflicts, shared
 
 The preview syncs **tasks, projects, recurring schedules, journals, habits, commitments, completion, XP, and focus history**.
 
-| When… | Wayfarer… |
+| Whenâ€¦ | Wayfarerâ€¦ |
 | :--- | :--- |
 | You edit while offline | Keeps changes locally and retries when connected. |
 | Devices edit the same synced record | Resolves the conflict using the later server write. |
@@ -134,12 +134,12 @@ Never point a test build at your personal profile. Saves, backups, passwords, re
 
 | Start with | For |
 | :--- | :--- |
-| [`main.js`](main.js) · [`preload.js`](preload.js) | Windows, tray, desktop integration, and the app bridge |
-| [`ui.js`](ui.js) · [`game.js`](game.js) | Interface, focus sessions, completion, and progress rules |
-| [`planner.js`](planner.js) · [`recurrence.js`](recurrence.js) | Daily planning and recurring tasks |
-| [`journal.js`](journal.js) · [`habits.js`](habits.js) | Journaling and habit tracking |
-| [`workspace-sync.js`](workspace-sync.js) · [`cloud-account.js`](cloud-account.js) | Synced records, accounts, and cloud requests |
-| [`live-timer.js`](live-timer.js) · [`power-pause.js`](power-pause.js) | Shared timers and durable sleep pauses |
+| [`main.js`](main.js) Â· [`preload.js`](preload.js) | Windows, tray, desktop integration, and the app bridge |
+| [`ui.js`](ui.js) Â· [`game.js`](game.js) | Interface, focus sessions, completion, and progress rules |
+| [`planner.js`](planner.js) Â· [`recurrence.js`](recurrence.js) | Daily planning and recurring tasks |
+| [`journal.js`](journal.js) Â· [`habits.js`](habits.js) | Journaling and habit tracking |
+| [`workspace-sync.js`](workspace-sync.js) Â· [`cloud-account.js`](cloud-account.js) | Synced records, accounts, and cloud requests |
+| [`live-timer.js`](live-timer.js) Â· [`power-pause.js`](power-pause.js) | Shared timers and durable sleep pauses |
 | [`hosted-sign-in.js`](hosted-sign-in.js) | Public-site sign-in handoff |
 | [`README.txt`](README.txt) | Existing user guide, XP rules, and update notes |
 

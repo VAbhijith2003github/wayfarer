@@ -588,3 +588,6 @@ h1, h2, h3, h4, h5, h6, summary, button,
   color-scheme: dark;
 }
 .theme-sample.studio-black { --s1: #101010; --s2: #252525; --s3: #0b0b0b; --s4: #d0d0d0; }
+
+/* React shell participates in the existing workspace grid. */
+#react-app { display: contents; }

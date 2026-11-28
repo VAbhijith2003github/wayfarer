@@ -58,7 +58,7 @@ function renderDatePicker() {
       const date = pickerDate(year, month, index + 1);
       return choice(dateKey(date), String(index + 1), date.toLocaleDateString(undefined, { dateStyle: 'full' }));
     }).join('');
-  datePicker.innerHTML = `<div class="date-picker-header">
+  window.wayfarerReact.render(datePicker, `<div class="date-picker-header">
     <button type="button" data-picker-step="-1" aria-label="Previous ${monthOnly ? 'year' : 'month'}">‹</button>
     ${monthOnly ? '' : `<select aria-label="Month" data-picker-month>${Array.from({length: 12}, (_, index) => `<option value="${index}" ${index === month ? 'selected' : ''}>${escapeHtml(monthLabel(index))}</option>`).join('')}</select>`}
     <input type="number" aria-label="Year" data-picker-year min="1900" max="9999" value="${year}">
@@ -67,7 +67,7 @@ function renderDatePicker() {
     <div class="date-picker-footer">
       <button type="button" data-date-value="${monthOnly ? today.slice(0, 7) : today}" ${availablePickerValue(monthOnly ? today.slice(0, 7) : today) ? '' : 'disabled'}>${monthOnly ? 'This month' : 'Today'}</button>
       ${['plannedDate', 'repeatEnd'].includes(datePickerInput.name) && !datePickerInput.required ? '<button type="button" data-date-value="">Clear</button>' : ''}
-    </div>`;
+    </div>`);
 }
 
 function closeDatePicker(restoreFocus = true) {
