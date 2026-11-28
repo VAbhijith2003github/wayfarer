@@ -50,7 +50,9 @@ if (!app.requestSingleInstanceLock()) {
       const hostedAuthUrl = require('./firebase-config.json').hostedAuthUrl;
       if (hostedAuthUrl) {
         hostedSignIn = require('./hosted-sign-in').createHostedSignIn({ baseUrl: hostedAuthUrl, openBrowser: url => shell.openExternal(url) });
-        app.setAsDefaultProtocolClient('wayfarer-test', process.execPath, ['--user-data-dir=' + customProfile, '--wayfarer-cloud-test', '--wayfarer-cloud-device=' + cloudTestDevice]);
+        const protocolArguments = ['--user-data-dir=' + customProfile, '--wayfarer-cloud-test', '--wayfarer-cloud-device=' + cloudTestDevice];
+        if (process.defaultApp && process.argv[1]) protocolArguments.unshift(path.resolve(process.argv[1]));
+        app.setAsDefaultProtocolClient('wayfarer-test', process.execPath, protocolArguments);
       }
       const accountHandler = (channel, handler) => ipcMain.handle(channel, async (event, ...args) => {
         if (event.sender !== mainWindow?.webContents) return { error: 'Open account settings in the main window.' };
