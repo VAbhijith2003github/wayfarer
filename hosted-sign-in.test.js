@@ -1,5 +1,19 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {createHostedSignIn}=require('./hosted-sign-in');
+
+test('the default sign-in flow uses the public website and never falls back to localhost on failure', async () => {
+ let opened, controller = new AbortController();
+ const flow = createHostedSignIn({ openBrowser: url => { opened = new URL(url); controller.abort(); },
+  request: async url => { assert.equal(url.origin, 'https://wayfarer-website.vercel.app');
+   return {ok:true,json:async()=>({requestId:'a'.repeat(64),expiresAt:Date.now()+300000})}; } });
+ await assert.rejects(flow.signIn(controller.signal), /canceled/);
+ assert.equal(opened.origin, 'https://wayfarer-website.vercel.app');
+ assert.equal(opened.pathname, '/sign-in.html');
+ let browserCalls=0;
+ const unavailable = createHostedSignIn({openBrowser:()=>browserCalls++,request:async()=>({ok:false,json:async()=>({error:'Cloud quota reached.'})})});
+ await assert.rejects(unavailable.signIn(), /quota/);
+ assert.equal(browserCalls,0);
+});
 test('public sign-in returns using the one-time code and secret verifier, with state checks',async()=>{
  let opened,resolveOpen;const ready=new Promise(r=>resolveOpen=r),calls=[];
  const flow=createHostedSignIn({baseUrl:'https://wayfarer.example',openBrowser:async url=>{opened=new URL(url);resolveOpen()},request:async(url,options)=>{calls.push(JSON.parse(options.body));return{ok:true,json:async()=>url.pathname.endsWith('begin')?{requestId:'a'.repeat(64),expiresAt:Date.now()+300000}:{customToken:'verified-custom-token-for-firebase'}}}});

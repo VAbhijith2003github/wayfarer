@@ -1,6 +1,7 @@
 {
   "apiKey": "AIzaSyA80wLTaOTIWgX3S7EwSkqNFYEzTGwALbM",
   "authDomain": "wayfarer-2223.firebaseapp.com",
+  "hostedAuthUrl": "https://wayfarer-website.vercel.app",
   "projectId": "wayfarer-2223",
   "storageBucket": "wayfarer-2223.firebasestorage.app",
   "messagingSenderId": "257004977110",

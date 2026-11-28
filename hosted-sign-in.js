@@ -1,6 +1,6 @@
 'use strict';
 const crypto = require('node:crypto');
-function createHostedSignIn({ baseUrl, openBrowser, request = fetch, scheme = 'wayfarer-test', timeoutMs = 180000 }) {
+function createHostedSignIn({ baseUrl = 'https://wayfarer-website.vercel.app', openBrowser, request = fetch, scheme = 'wayfarer-test', timeoutMs = 180000 }) {
   const base = new URL(baseUrl);
   if (base.protocol !== 'https:' || base.username || base.password || base.pathname !== '/' || base.search || base.hash) throw Error('Hosted sign-in needs an HTTPS website origin.');
   if (!['wayfarer', 'wayfarer-test'].includes(scheme)) throw Error('Invalid app protocol.');

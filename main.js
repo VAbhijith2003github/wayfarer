@@ -48,7 +48,7 @@ if (!app.requestSingleInstanceLock()) {
       });
       cloudAccount = account;
       const hostedAuthUrl = require('./firebase-config.json').hostedAuthUrl;
-      if (hostedAuthUrl) {
+      {
         hostedSignIn = require('./hosted-sign-in').createHostedSignIn({ baseUrl: hostedAuthUrl, openBrowser: url => shell.openExternal(url) });
         const protocolArguments = ['--user-data-dir=' + customProfile, '--wayfarer-cloud-test', '--wayfarer-cloud-device=' + cloudTestDevice];
         if (process.defaultApp && process.argv[1]) protocolArguments.unshift(path.resolve(process.argv[1]));
@@ -62,10 +62,7 @@ if (!app.requestSingleInstanceLock()) {
       accountHandler('cloud-account:status', () => account.status());
       accountHandler('cloud-account:sign-in', (email, password) => account.signIn(email, password));
       accountHandler('cloud-account:reset-password', email => account.sendPasswordReset(email));
-      accountHandler('cloud-account:google', () => (hostedSignIn ? account.signInHosted(signal => hostedSignIn.signIn(signal)) : account.signInGoogle(async signal => {
-        const { googleBrowserSignIn } = require('./google-sign-in');
-        return googleBrowserSignIn(require('./firebase-config.json'), url => shell.openExternal(url), { signal });
-      })).finally(() => {
+      accountHandler('cloud-account:google', () => account.signInHosted(signal => hostedSignIn.signIn(signal)).finally(() => {
         if (mainWindow && !mainWindow.isDestroyed()) {
           if (mainWindow.isMinimized()) mainWindow.restore();
           mainWindow.show();

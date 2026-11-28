@@ -10,7 +10,7 @@ Sign-in sessions are encrypted using Electron `safeStorage`. Passwords, refresh 
 
 ## Hosted sign-in
 
-The repository adds a public-site authentication adapter with PKCE, state verification, timeouts, and cancellation. After deploying the companion site's backend, add `hostedAuthUrl` (an HTTPS origin) to `firebase-config.json` in the test build. Without that property, the existing local browser sign-in is retained.
+Google sign-in uses the public website with PKCE, state verification, timeouts, and cancellation. The test build sets `hostedAuthUrl` to `https://wayfarer-website.vercel.app`. The adapter also defaults to this origin if the setting is absent. There is no automatic localhost fallback: if the public backend is unavailable, sign-in reports the failure instead of starting a different flow.
 
 Hosted test mode registers **wayfarer-test://** with its test profile arguments. It does not take over an installed app's **wayfarer://** protocol. The backend returns a one-time code, exchanged with the secret verifier for a Firebase custom token tied to the existing UID. Normal Firebase ID/refresh session handling then applies.
 
