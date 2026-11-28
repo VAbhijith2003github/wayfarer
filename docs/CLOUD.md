@@ -12,6 +12,8 @@ Sign-in sessions are encrypted using Electron `safeStorage`. Passwords, refresh 
 
 Google sign-in uses the public website with PKCE, state verification, timeouts, and cancellation. The test build sets `hostedAuthUrl` to `https://wayfarer-website.vercel.app`. The adapter also defaults to this origin if the setting is absent. There is no automatic localhost fallback: if the public backend is unavailable, sign-in reports the failure instead of starting a different flow.
 
+The desktop opens the public page immediately with its public PKCE challenge, state and return scheme. The browser prepares the server request and shows connection failures with a retry action. It receives no secret verifier; the desktop verifies the returned state and the server verifies the challenge during code exchange.
+
 Hosted test mode registers **wayfarer-test://** with its test profile arguments. It does not take over an installed app's **wayfarer://** protocol. The backend returns a one-time code, exchanged with the secret verifier for a Firebase custom token tied to the existing UID. Normal Firebase ID/refresh session handling then applies.
 
 The custom browser handoff and Firebase profile lookup are tested with controlled responses. End-to-end Google authentication and the registered packaged-app return require a deployed backend and a live check. Public multi-user access, end-to-end encryption, and account deletion are not completed by this change.

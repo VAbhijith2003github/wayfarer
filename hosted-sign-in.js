@@ -33,11 +33,11 @@ function createHostedSignIn({ baseUrl = 'https://wayfarer-website.vercel.app', o
         if (signal?.aborted) { cancel(); return; }
         (async () => {
           const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
-          const data = await post('begin', { challenge, state, scheme }, controller.signal);
-          if (pending !== attempt) return;
-          if (!/^[a-f0-9]{64}$/.test(data.requestId) || !Number.isFinite(data.expiresAt) || data.expiresAt <= Date.now()) throw Error('The sign-in service returned an invalid request.');
-          attempt.requestId = data.requestId;
-          const page = new URL('/sign-in.html', base); page.searchParams.set('request', data.requestId); page.searchParams.set('state', state);
+          // Open first. The public page prepares the server request and can
+          // display connection failures rather than silently blocking launch.
+          // The secret verifier stays in this process throughout the flow.
+          const page = new URL('/sign-in.html', base);
+          page.searchParams.set('challenge', challenge); page.searchParams.set('state', state); page.searchParams.set('scheme', scheme);
           await openBrowser(page.href);
         })().catch(error => finish(error));
       });
@@ -47,7 +47,10 @@ function createHostedSignIn({ baseUrl = 'https://wayfarer-website.vercel.app', o
       if (!attempt || attempt.exchanging || typeof value !== 'string' || value.length > 4096) return false;
       let url; try { url = new URL(value); } catch { return false; }
       if (url.protocol !== scheme + ':' || url.hostname !== 'auth' || url.pathname !== '/complete' || url.username || url.password || url.port || url.hash ||
-          url.searchParams.get('request') !== attempt.requestId || url.searchParams.get('state') !== attempt.state || !/^[a-f0-9]{64}$/.test(url.searchParams.get('code') ?? '')) return false;
+          !/^[a-f0-9]{64}$/.test(url.searchParams.get('request') ?? '') ||
+          (attempt.requestId !== null && url.searchParams.get('request') !== attempt.requestId) ||
+          url.searchParams.get('state') !== attempt.state || !/^[a-f0-9]{64}$/.test(url.searchParams.get('code') ?? '')) return false;
+      attempt.requestId = url.searchParams.get('request');
       attempt.exchanging = true;
       post('exchange', { requestId: attempt.requestId, state: attempt.state, code: url.searchParams.get('code'), verifier: attempt.verifier }, attempt.controller.signal)
         .then(data => { if (typeof data.customToken !== 'string' || data.customToken.length < 20 || data.customToken.length > 16000) throw Error('Invalid sign-in response.'); attempt.finish(null, { customToken: data.customToken }); })
