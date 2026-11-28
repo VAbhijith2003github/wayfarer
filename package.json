@@ -1,0 +1,14 @@
+{
+  "name": "wayfarer",
+  "productName": "Wayfarer",
+  "version": "2.0.9",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "electron": "41.7.1"
+  }
+}

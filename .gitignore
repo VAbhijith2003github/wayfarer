@@ -1,0 +1,12 @@
+node_modules/
+Progress/
+Backups/
+*.bin
+*.log
+*.tmp
+.env
+.env.*
+!.env.example
+dist/
+release/
+work/

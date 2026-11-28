@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 350" role="img" aria-label="Illustrated portrait of Jin Sakai at camp">
+<defs>
+<linearGradient id="night" x2="0" y2="1"><stop stop-color="#273a36"/><stop offset="1" stop-color="#9b6548"/></linearGradient>
+<linearGradient id="skin"><stop stop-color="#af7455"/><stop offset=".54" stop-color="#d9a37b"/><stop offset="1" stop-color="#855842"/></linearGradient>
+<linearGradient id="cloth"><stop stop-color="#1d302d"/><stop offset="1" stop-color="#425148"/></linearGradient>
+<pattern id="armor" width="23" height="15" patternUnits="userSpaceOnUse"><path d="M0 1h23m-12 1v7M1 10v3m21-3v3" fill="none" stroke="#8d775b" opacity=".55"/></pattern>
+</defs>
+<path fill="url(#night)" d="M0 0h280v350H0z"/>
+<circle cx="212" cy="79" r="47" fill="#e2ad77" opacity=".84"/>
+<path d="M0 145l44-41 33 22 41-59 56 65 38-19 68 37v200H0z" fill="#535c50"/>
+<path d="M0 183l59-31 58 18 45-19 49 24 69-14v189H0z" fill="#3a4b42"/>
+<path d="M0 241l38-51 38 23 55-23 69 27 80-29v162H0z" fill="#2e4138"/>
+<path d="M32 345l9-63 22-37 45-27 15-23 54-2 10 26 39 29 31 39 12 63z" fill="url(#cloth)" stroke="#202a25" stroke-width="3"/>
+<path d="M74 249l36-24 27 32-17 36-52-31zM179 222l40 25-2 20-47 26-22-35z" fill="#51483c"/>
+<path d="M52 267l58-19 12 29-16 47-58 3zm124 11 12-31 48 21 16 52-59 5z" fill="#27352f" stroke="#8f7559" stroke-width="2"/>
+<path d="M52 267l58-19 12 29-16 47-58 3zm124 11 12-31 48 21 16 52-59 5z" fill="url(#armor)"/>
+<path d="M121 207l5-28 44-8 5 37-30 30z" fill="#9b674e" stroke="#302a25" stroke-width="3"/>
+<path d="M107 213l37 26 31-26 12 8-44 39-46-36z" fill="#81694f"/>
+<path d="M88 158q-12-33-3-65 8-24 33-38l9-19q12-16 30-13l-1 19q38-3 55 27l4 44-12 47-21 13-76-2z" fill="#242923"/>
+<path d="M103 141q-17-19-22 2-3 20 21 29m88-29q15-15 20 0 1 20-22 24" fill="#ab7355" stroke="#634737" stroke-width="2"/>
+<path d="M102 109q17-26 48-30l43 23 4 36-11 38-17 26-23 10-20-7-21-23-7-44z" fill="url(#skin)" stroke="#4f3c32" stroke-width="2"/>
+<path d="M103 143l13 13-5 26 23 22-15-5-16-18-7-29zm82-17 10-8 1 24-11 36-16 25-17 7 17-17z" fill="#694a38" opacity=".42"/>
+<path d="M105 127q15-9 30 0m19-2q17-10 31-5" fill="none" stroke="#332b24" stroke-width="4" stroke-linecap="round"/>
+<path d="M109 137q10-7 23-2m27-1q12-8 23-5" fill="none" stroke="#352b24" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M122 134v4m50-7v4" stroke="#242724" stroke-width="4" stroke-linecap="round"/>
+<path d="M147 133l-9 28 5 5 11-2m-23 15q14-5 31-1m-23 7 14-1" fill="none" stroke="#6d4435" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M112 166l5 14 11 9 5-3 5 9 13 1 8-9 6 1 13-17-3 18-12 15-17 7-18-7-13-15z" fill="#44362c" opacity=".85"/>
+<path d="M86 113q11-46 42-59 39-17 69 20l11 32-19-12-20-20-19 17-32 7-17 25-7 24-9-11z" fill="#242a25"/>
+<path d="M92 100q46-13 109-11l6 12q-64-1-115 14z" fill="#897354" stroke="#342e26" stroke-width="2"/>
+<path d="M99 102q47-11 92-10" stroke="#c39b6d" stroke-width="2" fill="none"/>
+<path d="M91 108l-21 5-19 14 27-8 18-2zm-5 6-30 22 21-6 15-11z" fill="#8c7457"/>
+<path d="M18 350l39-84-3-16 5-13 7 2 1 20-39 91z" fill="#312b24" stroke="#9e825f" stroke-width="2"/>
+<path d="M55 252l11 5m-10-12 9 6m-18 12 22 6" stroke="#bb956d" stroke-width="2"/>
+<path d="M211 320l15 30m-151-28-8 28m65-88-9 88m38-89 10 89" stroke="#78806a" stroke-width="2" opacity=".6"/>
+<g fill="#efbb80"><circle cx="37" cy="222" r="1.8"/><circle cx="29" cy="204" r="1.2"/><circle cx="248" cy="202" r="1.4"/><circle cx="240" cy="182" r="1.2"/></g>
+</svg>
