@@ -1,0 +1,19 @@
+# Cloud sync and hosted sign-in
+
+[Back to the desktop overview](../README.md)
+
+## Cloud preview
+
+Cloud account UI is gated behind the explicit cloud-test switch and a custom profile. The current Firebase account restriction and security rules remain preview-only. Sync includes tasks, projects, recurring tasks, journals, habits, commitments, completion, XP and focus history. Running focus/break sessions use one versioned shared timer; sleep pauses are durable and exclude sleep time from history.
+
+Sign-in sessions are encrypted using Electron `safeStorage`. Passwords, refresh tokens, user profiles, backups and service-account keys must never be committed.
+
+## Hosted sign-in
+
+The repository adds a public-site authentication adapter with PKCE, state verification, timeouts, and cancellation. After deploying the companion site's backend, add `hostedAuthUrl` (an HTTPS origin) to `firebase-config.json` in the test build. Without that property, the existing local browser sign-in is retained.
+
+Hosted test mode registers **wayfarer-test://** with its test profile arguments. It does not take over an installed app's **wayfarer://** protocol. The backend returns a one-time code, exchanged with the secret verifier for a Firebase custom token tied to the existing UID. Normal Firebase ID/refresh session handling then applies.
+
+The custom browser handoff and Firebase profile lookup are tested with controlled responses. End-to-end Google authentication and the registered packaged-app return require a deployed backend and a live check. Public multi-user access, end-to-end encryption, and account deletion are not completed by this change.
+
+The Firebase browser API key/configuration is public application configuration. Access must be enforced by Firebase rules and backend identity checks. Never include an Admin SDK service-account key in the desktop app.

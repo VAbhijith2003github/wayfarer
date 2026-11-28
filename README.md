@@ -1,80 +1,157 @@
-# Wayfarer desktop
+<p align="center"><img src="docs/images/banner.svg" alt="Wayfarer — your day, brought together. An illustrated focus timer and daily plan." width="100%"></p>
 
-Windows Electron workspace for tasks, projects, daily planning, journals, habits, focus timers, and progress history.
+<h1 align="center">Wayfarer · Desktop</h1>
+<p align="center">A personal Windows workspace for plans, focused work, and the little things that add up.</p>
 
-This repository contains application source, not personal workspace data or a packaged installer. The companion marketing/authentication website lives in [wayfarer-website](https://github.com/VAbhijith2003github/wayfarer-website).
+<p align="center">
+  <a href="https://github.com/VAbhijith2003github/wayfarer/actions/workflows/test.yml"><img src="https://github.com/VAbhijith2003github/wayfarer/actions/workflows/test.yml/badge.svg" alt="Desktop test status"></a>
+  &nbsp; <kbd>Windows</kbd> &nbsp; <kbd>Electron</kbd> &nbsp; <kbd>Node 22+</kbd> &nbsp; <kbd>Local-first</kbd>
+</p>
 
-## Development
+<p align="center">
+  <a href="#your-workspace">Explore</a> ·
+  <a href="#start-here">Run locally</a> ·
+  <a href="#cloud-with-clear-boundaries">Cloud preview</a> ·
+  <a href="docs/CLOUD.md">Sign-in guide</a> ·
+  <a href="https://github.com/VAbhijith2003github/wayfarer-website">Website repository</a>
+</p>
 
-Use Node 22+ and install dependencies with `npm install`. Run `npm test` for the regression suite. `npm start` launches Electron; use a separate test profile while developing:
+---
 
-```sh
-npm start -- --user-data-dir="C:/path/to/a/disposable-wayfarer-profile" --wayfarer-cloud-test --wayfarer-cloud-device=A
+## Your workspace
+
+**Plan your day. Give one thing your attention. Come back to what matters.**
+
+| Space | What you can do |
+| :--- | :--- |
+| **Today’s overview** | See your plan, focus time, habits, and completed tasks together. |
+| **Tasks & projects** | Organize work in Kanban, calendar, list, or timeline; add recurring tasks and scheduled time blocks. |
+| **Focus** | Start focus and breaks, choose ambient sounds, use full screen, or keep a small pop-out timer nearby. |
+| **Journal** | Write daily pages with rich blocks and return through the calendar. |
+| **Habits & progress** | Check in on habits, earn XP, and review focus and completion history. |
+| **Make it yours** | Choose themes and fonts, set reminders, and manage local backups. |
+
+```mermaid
+flowchart LR
+    A[Plan your day] --> B[Make room to focus]
+    B --> C[Reflect and check in]
+    C --> D[See your progress]
 ```
 
-Never point a test build at a personal profile. The default installed profile is under `%APPDATA%/Wayfarer`; it is not included here.
+*The banner is an illustration, not a screenshot of personal data.*
 
-## Cloud preview
+## Where things stand
 
-Cloud account UI is gated behind the explicit cloud-test switch and a custom profile. The current Firebase account restriction and security rules remain preview-only. Sync includes tasks, projects, recurring tasks, journals, habits, commitments, completion, XP and focus history. Running focus/break sessions use one versioned shared timer; sleep pauses are durable and exclude sleep time from history.
+| Area | Status |
+| :--- | :--- |
+| Local desktop workspace | Available in the current app |
+| Cloud data sync | Private preview · configured test account only |
+| Shared focus & break timers | Implemented in the cloud preview |
+| Pause on sleep | Implemented · stays paused after wake until you resume |
+| Public-site desktop sign-in | Adapter implemented · deployment and live handoff check still required |
+| Public multi-user cloud access | Not open yet |
+| End-to-end encryption & account deletion | Not implemented yet |
+| Public installer | Not published by this repository |
 
-Sign-in sessions are encrypted using Electron `safeStorage`. Passwords, refresh tokens, user profiles, backups and service-account keys must never be committed.
+> [!NOTE]
+> This is the **application source repository**. It does not include an installer, personal workspace files, or a public cloud service ready for general sign-up.
 
-## Hosted sign-in
+## Start here
 
-The repository adds a public-site authentication adapter with PKCE, state verification, timeouts, and cancellation. After deploying the companion site's backend, add `hostedAuthUrl` (an HTTPS origin) to `firebase-config.json` in the test build. Without that property, the existing local browser sign-in is retained.
+### 1. Get the source
 
-Hosted test mode registers **wayfarer-test://** with its test profile arguments. It does not take over an installed app's **wayfarer://** protocol. The backend returns a one-time code, exchanged with the secret verifier for a Firebase custom token tied to the existing UID. Normal Firebase ID/refresh session handling then applies.
+You’ll need **Windows, Git, Node.js 22+**, and access to this private repository.
 
-The custom browser handoff and Firebase profile lookup are tested with controlled responses. End-to-end Google authentication and the registered packaged-app return require a deployed backend and a live check. Public multi-user access, end-to-end encryption, and account deletion are not completed by this change.
+```powershell
+git clone https://github.com/VAbhijith2003github/wayfarer.git
+cd wayfarer
+npm install
+```
 
-The Firebase browser API key/configuration is public application configuration. Access must be enforced by Firebase rules and backend identity checks. Never include an Admin SDK service-account key in the desktop app.
+### 2. Open a separate development workspace
 
-## Source and release scope
+Keep development separate from your installed app’s data:
 
-This import preserves the existing application, including inactive legacy modules needed by compatibility tests. No installed application or personal save was changed when preparing the repository. No general open-source license is granted by this private repository; bundled fonts and other third-party assets retain their respective licenses.
+```powershell
+$testProfile = Join-Path $env:LOCALAPPDATA 'WayfarerDev\Device-A'
+npm start -- --user-data-dir="$testProfile" --wayfarer-cloud-test --wayfarer-cloud-device=A
+```
 
-## Existing user guide
+This opens **test device A** with the cloud-preview controls. Signing in still requires the configured preview account.
 
-WAYFARER 2.0 — PERSONAL PRODUCTIVITY
+<details>
+<summary><strong>Try a second test device</strong></summary>
 
-Extract the entire ZIP, then open Wayfarer.exe. Keep the files together.
+Open another terminal in the same checkout:
 
-Overview: today's focus time, completed tasks, habits, and planned work.
-Tasks: Kanban, Calendar, List, and Timeline; drag to organize, schedule,
-add descriptions, set focus targets, and create recurring tasks.
-Journal: daily pages with a calendar and rich blocks.
-Habits: monthly grids and daily check-ins.
-Reports: focus history by date range, task, and project.
-Settings: focus preferences, ten themes, automatic backups and restore.
-All seven focus sound choices are available without purchases.
+```powershell
+$testProfile = Join-Path $env:LOCALAPPDATA 'WayfarerDev\Device-B'
+npm start -- --user-data-dir="$testProfile" --wayfarer-cloud-test --wayfarer-cloud-device=B
+```
 
-This edition removes AI chat, camp decorations, the rewards shop, coins,
-and role-play. XP rewards, missed-day penalties, and tiers remain active.
+Sign in to the same permitted account on both devices. Start focus on one and check the countdown, pause, resume, and end controls on the other. These are two local instances; separate physical computers need their own live check.
 
-TIERS
-Novice: 0 XP | Amateur: 100 XP | Intermediate: 300 XP
-Advanced: 600 XP | Expert: 1,000 XP | Master: 1,800 XP
-Grandmaster: 3,000 XP
+</details>
 
-TASK AND HABIT RULES
-Task completion +20 XP; finish below the focus target with time logged +5.
-Complete every daily commitment on time +10 XP; miss a commitment -10 XP.
-Habit completion +5 XP; miss an eligible habit day -5 XP at midnight.
-Reopening or deleting a completed task reverses its completion award.
-Correcting a habit updates its original XP entry.
-Penalties can lower your tier. XP is never below zero.
+### 3. Run the checks
 
-YOUR DATA
-Existing tasks, journals, habits, projects, focus sessions, and preferences
-carry forward. The save location stays the same:
-%APPDATA%\Wayfarer\Progress\progress.json
-Updates do not erase your work. Backups are kept in the Progress folder.
-Old game-related fields are retained only as inactive historical data for
-lossless backup compatibility. No new coins or shop purchases are generated.
-Use Settings > Clear all data only when you deliberately want a fresh start.
+```powershell
+npm test
+```
 
-Extract updates to a new folder and open the new Wayfarer.exe.
-Close the previous version first. Keep the extracted application files out
-of the Progress folder. Your save and backups are shared between versions;
-prefer the current version after migrating.
+The suite covers planning, recurrence, history, backups, cloud conflicts, shared timers, sleep recovery, and authentication handoffs. [View GitHub Actions results](https://github.com/VAbhijith2003github/wayfarer/actions/workflows/test.yml).
+
+## Cloud, with clear boundaries
+
+The preview syncs **tasks, projects, recurring schedules, journals, habits, commitments, completion, XP, and focus history**.
+
+| When… | Wayfarer… |
+| :--- | :--- |
+| You edit while offline | Keeps changes locally and retries when connected. |
+| Devices edit the same synced record | Resolves the conflict using the later server write. |
+| Devices act on a shared timer at once | Checks its version so a stale action cannot replace a newer one. |
+| An interval is received again | Uses its stable identity to avoid counting it twice. |
+| Your computer sleeps | Saves a pause at sleep time; shared pauses reconcile after reconnecting. |
+
+> [!IMPORTANT]
+> Cloud records are **not end-to-end encrypted**. Client rules isolate permitted accounts, but Firebase project administrators can currently access stored records.
+
+[Read the cloud and hosted sign-in guide](docs/CLOUD.md) for account restrictions, protected session storage, and public-site handoff setup.
+
+## Your data stays separate
+
+| Data | Location or handling |
+| :--- | :--- |
+| Installed app workspace | `%APPDATA%\Wayfarer\Progress\progress.json` |
+| Development workspace | The separate profile supplied with `--user-data-dir` |
+| Local backups | Managed from Data settings and the Progress folder |
+| Cloud records | Firebase, when cloud sync is enabled |
+| Remembered sign-in | Windows-protected storage through Electron `safeStorage` |
+
+Never point a test build at your personal profile. Saves, backups, passwords, refresh tokens, and service-account keys do not belong in Git.
+
+## Find your way around the code
+
+| Start with | For |
+| :--- | :--- |
+| [`main.js`](main.js) · [`preload.js`](preload.js) | Windows, tray, desktop integration, and the app bridge |
+| [`ui.js`](ui.js) · [`game.js`](game.js) | Interface, focus sessions, completion, and progress rules |
+| [`planner.js`](planner.js) · [`recurrence.js`](recurrence.js) | Daily planning and recurring tasks |
+| [`journal.js`](journal.js) · [`habits.js`](habits.js) | Journaling and habit tracking |
+| [`workspace-sync.js`](workspace-sync.js) · [`cloud-account.js`](cloud-account.js) | Synced records, accounts, and cloud requests |
+| [`live-timer.js`](live-timer.js) · [`power-pause.js`](power-pause.js) | Shared timers and durable sleep pauses |
+| [`hosted-sign-in.js`](hosted-sign-in.js) | Public-site sign-in handoff |
+| [`README.txt`](README.txt) | Existing user guide, XP rules, and update notes |
+
+## One product, two repositories
+
+| Repository | Purpose |
+| :--- | :--- |
+| **[wayfarer](https://github.com/VAbhijith2003github/wayfarer)** | Desktop workspace, local data, timers, and sync client |
+| **[wayfarer-website](https://github.com/VAbhijith2003github/wayfarer-website)** | Product website, downloads, and hosted sign-in backend |
+
+---
+
+<p align="center"><strong>Less noise. A little more direction.</strong><br>Built by <a href="https://github.com/VAbhijith2003github">Abhijith</a>.</p>
+
+Private-source by default. No general open-source license is granted; bundled fonts and third-party assets retain their respective licenses. Inactive legacy modules remain for compatibility with older data and tests.
