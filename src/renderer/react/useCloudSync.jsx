@@ -19,12 +19,12 @@ export function useCloudSync(bridge) {
     };
     window.addEventListener('wayfarer-state-saved', saved);
     window.addEventListener('wayfarer-sync-retry', retry);
-    window.addEventListener('online', retry);
+    window.addEventListener('online', saved);
     window.addEventListener('offline', saved);
     return () => {
       window.removeEventListener('wayfarer-state-saved', saved);
       window.removeEventListener('wayfarer-sync-retry', retry);
-      window.removeEventListener('online', retry);
+      window.removeEventListener('online', saved);
       window.removeEventListener('offline', saved);
     };
   }, [bridge]);
@@ -36,31 +36,36 @@ export function useCloudSync(bridge) {
   }, [local.workspace, local.uid]);
 
   useEffect(() => {
-    if (!active || blocked || navigator.onLine === false) return;
+    if (!active || blocked) return;
     let current = true;
     setConnection('connecting');
     const unsubscribe = window.wayfarerCloudAccount.onChange(event => {
       if (!current || event.uid !== local.uid) return;
       if (event.kind === 'error') {
         setConnection(event.code === 'quota' ? 'quota' : 'disconnected');
-        setBlocked(true); bridge.report(event.error); return;
+        setBlocked(true); bridge.failed?.(event.failedRecords ?? []); bridge.report(event.error); return;
       }
-      setConnection('live');
+      if (event.kind === 'workspace') setConnection(event.pending ? 'pending' : event.fromCache ? 'offline' : 'live');
       setRemote(previous => {
         const records = new Map(previous.uid === event.uid && previous.workspace === local.workspace ? previous.records : []);
         for (const record of event.records ?? []) records.set(record.id, record);
         return { workspace: local.workspace, uid: event.uid, records, timer: previous.timer + (event.kind === 'timer' ? 1 : 0) };
       });
     });
-    window.wayfarerCloudAccount.watch(attempt > 0).then(result => {
-      if (current && result.error) { setConnection(result.code === 'quota' ? 'quota' : 'disconnected'); setBlocked(true); bridge.report(result.error); }
-    }).catch(() => { if (current) { setConnection('disconnected'); setBlocked(true); } });
+    // Recover any interrupted file-to-SDK handoff before a live query can
+    // replace the cache with newer remote versions of those same records.
+    Promise.resolve(bridge.upload()).then(result => {
+      if (result?.error) throw Object.assign(Error(result.error), { code: result.code });
+      if (current) return window.wayfarerCloudAccount.watch();
+    }).catch(error => {
+      if (current) { setConnection(error.code === 'quota' ? 'quota' : 'disconnected'); setBlocked(true); bridge.report(error.message); }
+    });
     return () => { current = false; unsubscribe(); window.wayfarerCloudAccount.unwatch().catch(() => {}); };
-  }, [active, blocked, local.workspace, local.uid, attempt, local.online, bridge]);
+  }, [active, blocked, local.workspace, local.uid, attempt, bridge]);
 
   // One upload after a local state change. No interval or repeated downloads.
   useEffect(() => {
-    if (!active || blocked || !local.pending || local.busy || navigator.onLine === false) return;
+    if (!active || blocked || !local.pending || local.busy) return;
     const timeout = setTimeout(() => bridge.upload().then(result => {
       if (result?.error) { setBlocked(true); setConnection(result.code === 'quota' ? 'quota' : 'disconnected'); }
     }).catch(() => { setBlocked(true); setConnection('disconnected'); }), 150);
@@ -81,7 +86,7 @@ export function useCloudSync(bridge) {
 
   useEffect(() => {
     if (active && remote.uid === local.uid && remote.workspace === local.workspace && remote.timer) bridge.timerChanged();
-  }, [active, remote.timer, local.uid, local.workspace, bridge]);
+  }, [active, remote.timer, remote.records, local.busy, local.pending, local.uid, local.workspace, bridge]);
 
   useEffect(() => {
     if (active && !blocked && local.taskEnded) bridge.timerChanged();
@@ -97,7 +102,7 @@ export function useCloudSync(bridge) {
   useEffect(() => {
     if (!active || blocked || !local.liveCommand) return;
     bridge.timerChanged();
-  }, [active, blocked, local.liveCommand, attempt, bridge]);
+  }, [active, blocked, local.liveCommand, local.online, attempt, bridge]);
 
   return { local, remote, connection };
 }

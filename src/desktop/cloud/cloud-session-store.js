@@ -2,10 +2,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-function createCloudSessionStore(directory, safeStorage) {
-  const file = path.join(directory, 'cloud-session.bin');
+function createCloudSessionStore(directory, safeStorage, filename = 'cloud-session.bin') {
+  const file = path.join(directory, filename);
   const available = () => safeStorage.isEncryptionAvailable() && (!safeStorage.getSelectedStorageBackend || safeStorage.getSelectedStorageBackend() !== 'basic_text');
   return {
+    available,
     load() {
       if (!available() || !fs.existsSync(file)) return null;
       try { return JSON.parse(safeStorage.decryptString(fs.readFileSync(file))); }

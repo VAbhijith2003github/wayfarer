@@ -1,33 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { createCloudAccount } = require('../src/desktop/cloud/cloud-account');
-function database() {
-  const docs = new Map(); let version = 0, now = 10000, lost = false, offline = false;
-  const reply = (status, body = {}) => ({ status, ok: status < 300, json: async () => structuredClone(body) });
-  return { docs, advance: ms => { now += ms; }, now: () => now, lose: () => { lost = true; }, offline: value => { offline = value; },
-    async request(url, options = {}) {
-      if (offline) throw Error('offline');
-      if (url.includes('signInWithPassword')) return reply(200, { localId: 'user', email: 'fixture@example.com', idToken: 'token', expiresIn: '3600' });
-      if (url.endsWith('documents:commit')) {
-        const writes = JSON.parse(options.body).writes;
-        for (const w of writes) {
-          const current = docs.get(w.update.name);
-          if (w.currentDocument?.exists === false && current || w.currentDocument?.updateTime && current?.updateTime !== w.currentDocument.updateTime) return reply(409);
-        }
-        const stamp = 'version-' + (++version);
-        for (const w of writes) docs.set(w.update.name, { ...w.update, updateTime: stamp });
-        if (lost) { lost = false; throw Error('lost response'); }
-        return reply(200, { writeResults: writes.map(() => ({ updateTime: stamp })) });
-      }
-      const name = decodeURIComponent(new URL(url).pathname.slice(4));
-      return docs.has(name) ? reply(200, docs.get(name)) : reply(404);
-    }
-  };
-}
+const { createCloudClient } = require('../src/renderer/cloud/client');
+const { firebaseFixture } = require('./fake-firebase');
+const database = firebaseFixture;
 async function account(db) {
-  const a = createCloudAccount({ projectId: 'fixture', apiKey: 'fixture' }, 'user', db.request.bind(db), { now: db.now });
-  await a.signIn('fixture@example.com', 'fixture'); return a;
+  const fixture = db.client();
+  const account = createCloudClient({ projectId: 'fixture', allowedUid: 'user' }, fixture.sdk, fixture.host, { now: db.now, random: crypto.randomUUID });
+  await account.signIn('fixture@example.com', 'fixture'); return account;
 }
 const command = (version, action, input = {}) => ({ version, action, operationId: crypto.randomUUID(), issuedAt: 10000, ...input });
 const begin = (version = null) => command(version, 'start', { quest: 'task', mode: 'focus', duration: 60000 });

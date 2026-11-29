@@ -27,13 +27,3 @@ test('cancellation and timeout release the pending request; invalid origins are 
  const flow=createHostedSignIn({baseUrl:'https://wayfarer.example',openBrowser(){},request:async()=>({ok:true,json:async()=>({requestId:'a'.repeat(64),expiresAt:Date.now()+300000})}),timeoutMs:30});
  const controller=new AbortController();const first=flow.signIn(controller.signal);controller.abort();await assert.rejects(first,/canceled/);await assert.rejects(flow.signIn(),/timed out/);
 });
-test('hosted sign-in exchanges the custom token and persists the verified Firebase identity',async()=>{
- const {createCloudAccount}=require('../src/desktop/cloud/cloud-account');let saved;
- const account=createCloudAccount({apiKey:'fixture',projectId:'fixture'},'user',async url=>({ok:true,json:async()=>url.includes('lookup')?{users:[{localId:'user',email:'user@example.com'}]}:{localId:'user',idToken:'id-token',refreshToken:'refresh',expiresIn:'3600'}}),{storage:{load:()=>null,save:s=>saved=s}});
- const result=await account.signInHosted(async()=>({customToken:'one-time-custom-token'}));assert.equal(result.user.email,'user@example.com');assert.equal(saved.uid,'user');assert.equal(saved.refreshToken,'refresh');assert.equal(JSON.stringify(result).includes('refresh'),false);
-});
-test('failed profile verification does not leave a partially signed-in hosted session',async()=>{
- const {createCloudAccount}=require('../src/desktop/cloud/cloud-account');
- const account=createCloudAccount({apiKey:'fixture',projectId:'fixture'},'user',async url=>({ok:!url.includes('lookup'),json:async()=>url.includes('lookup')?{}:{localId:'user',idToken:'id-token',refreshToken:'refresh',expiresIn:'3600'}}));
- await assert.rejects(account.signInHosted(async()=>({customToken:'fixture'})),/verify/);assert.equal(account.status().user,null);
-});

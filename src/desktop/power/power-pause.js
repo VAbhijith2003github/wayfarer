@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { makeSleepPause, applySleepPause } = require('../../domain/sleep-pause');
-function createPowerPause({ directory, store, powerMonitor, send, account, now = Date.now }) {
+function createPowerPause({ directory, store, powerMonitor, send, now = Date.now }) {
   const file = path.join(directory, 'sleep-pause.json');
   let pending = null;
   try { pending = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
@@ -19,9 +19,8 @@ function createPowerPause({ directory, store, powerMonitor, send, account, now =
       pending = event;
       protect(state); store.save(state);
       send(event);
-      // Best effort before networking suspends. The durable command is retried
-      // on wake with the original sleep timestamp, never the wake time.
-      if (event.command && account) Promise.resolve(account.commandLiveTimer(event.command)).catch(() => {});
+      // The renderer sends the SDK transaction when available. Its durable
+      // command keeps the original suspension timestamp for the wake retry.
     } catch (error) { console.warn('Could not save sleep pause:', error.message); }
   }
   powerMonitor.on('suspend', suspend);

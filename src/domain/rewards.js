@@ -1,6 +1,6 @@
 'use strict';
 const rewards=(()=>{
- const game=typeof module!=='undefined'?require('../domain/game'):{dateKey,xpTotal};
+ const game=typeof module!=='undefined'?require('./game'):{dateKey,xpTotal};
  const catalog=[
   {id:'lantern',group:'camp',name:'Stone lantern',cost:30,description:'A warm light beside the path.'},
   {id:'bonsai',group:'camp',name:'Patient bonsai',cost:50,description:'A small tree, shaped by steady care.'},

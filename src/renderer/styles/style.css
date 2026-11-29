@@ -14,7 +14,6 @@ main{width:100%;max-width:1450px;margin:0 auto;padding:0 28px 32px;min-width:0}
 .hero{min-height:275px;display:flex;align-items:center;padding:28px 32px;background:linear-gradient(90deg,#090e13e8 0%,#090e13b0 34%,#090e1300 76%);border:1px solid var(--line);border-radius:16px;position:relative;overflow:hidden}
 .hero-content{max-width:440px}.eyebrow{color:var(--gold);font-size:11px;font-weight:700;letter-spacing:.19em;text-transform:uppercase}.hero p{color:#e2dfcf;max-width:335px;margin:10px 0 18px}
 h1,h2,h3{font-family:var(--font-ui);font-weight:normal;margin:0;line-height:1.15}h1{font-size:clamp(36px,5vw,64px);letter-spacing:-.045em;margin-top:7px}h2{font-size:25px}h3{font-size:19px}
-.mentor-tag{position:absolute;right:18px;bottom:14px;background:var(--side);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:11px;color:#eee3cf}
 .grid{display:grid;grid-template-columns:1.32fr 1fr;gap:14px;margin-top:14px}.stack{display:grid;gap:14px;margin-top:14px}.card{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:18px;min-width:0}
 .row,.actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.between{justify-content:space-between}.muted{color:var(--muted)}.gold{color:var(--gold)}.bad{color:var(--bad)}.small{font-size:12px}.mono{font-variant-numeric:tabular-nums}
 .timer{font:clamp(42px,6vw,72px)/1.13 var(--font-ui);letter-spacing:-.045em;margin:8px 0 4px;font-variant-numeric:tabular-nums}.timer-card .actions{margin-top:14px}.timer-card .muted{min-height:22px}
@@ -25,21 +24,6 @@ progress{width:100%;height:8px;display:block;margin:10px 0;appearance:none;borde
 label{display:grid;gap:5px;color:var(--muted);font-size:13px}input,select,textarea{width:100%;background:var(--side);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:8px 10px}input[type=date]{width:auto}textarea{resize:vertical}dialog{color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:14px;max-width:min(460px,90vw);width:100%;padding:22px}dialog::backdrop{background:#080c09aa}form{display:grid;gap:13px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}#notice{position:fixed;bottom:22px;right:25px;background:var(--control);color:var(--ink);border-radius:9px;box-shadow:0 6px 28px #0008;max-width:390px;padding:12px 15px}#notice:empty{display:none}
 @media(max-width:950px){body{grid-template-columns:160px minmax(0,1fr)}main{padding-inline:18px}.sidebar{padding-inline:10px}.hero{padding:22px}.hero-content{max-width:330px}.areas{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
-#mentor-dialog{width:850px;max-width:calc(100vw - 44px);padding:0;overflow:hidden}
-.mentor-layout{display:grid;grid-template-columns:minmax(210px, .76fr) minmax(0,1.44fr);min-height:470px}
-.mentor-portrait{margin:0;position:relative;background:var(--panel);min-height:100%;overflow:hidden}
-.mentor-portrait img{width:100%;height:100%;object-fit:contain;object-position:50% 0;position:absolute;inset:0}
-.mentor-portrait figcaption{position:absolute;inset:auto 0 0;padding:26px 20px 16px;background:linear-gradient(transparent,var(--side) 38%)}
-.mentor-portrait h2{font-size:33px;margin-top:4px}.mentor-portrait p{margin:3px 0;color:var(--muted)}
-.mentor-conversation{min-width:0;padding:18px 20px 20px;display:grid;grid-template-rows:auto minmax(165px,1fr) auto auto;gap:12px}
-.mentor-log{height:min(310px,44vh);overflow:auto;padding:3px 8px 4px 0;display:flex;flex-direction:column;gap:9px}
-.mentor-message{border:1px solid var(--line);padding:8px 11px;border-radius:9px;max-width:93%;overflow-wrap:anywhere}
-.mentor-message strong{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold)}
-.mentor-message p{margin:2px 0 0}.from-jin{align-self:flex-start;background:var(--control)}.from-you{align-self:flex-end;background:var(--hover)}
-.mentor-message:last-child{animation:arrival .2s ease-out}
-@keyframes arrival{from{opacity:.55;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
-@media(prefers-reduced-motion:reduce){.mentor-message:last-child{animation:none}}
-#mentor-form{grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .save-path{margin:0;overflow-wrap:anywhere;color:var(--gold)}
 
@@ -154,9 +138,7 @@ button{border-radius:5px}
 .primary{background:var(--accent);color:var(--accent-ink);box-shadow:0 2px 0 #0002}
 input,select,textarea{background:var(--well);border-color:var(--line)}
 .hero{min-height:310px;border-radius:9px;padding:32px;color:#f7f3ec;box-shadow:var(--shadow)}
-.hero .eyebrow{color:#ffc495}.hero p{color:#f3e8dc}.mentor-tag{background:#1b2429e0;color:#f7f3ec}
-.mentor-portrait figcaption{background:linear-gradient(transparent,#111b22 38%);color:#f7f3ec}
-.mentor-portrait p{color:#c9d1d1}.mentor-portrait .eyebrow{color:#ffc495}
+.hero .eyebrow{color:#ffc495}.hero p{color:#f3e8dc}
 .kanban{gap:14px;margin-top:20px}
 .kanban-column{min-height:280px;padding:14px;background:var(--control);box-shadow:none;border-top:2px solid var(--line)}
 .kanban-column[data-column="today"]{border-top-color:var(--gold)}
@@ -215,9 +197,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: .8; }
 .records-details { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
 .records-details summary { cursor: pointer; font-weight: 600; color: var(--muted); }
 .records-details h3 { margin-top: 20px; }
-.mentor-message p { white-space: pre-wrap; }
 dialog { max-height: calc(100vh - 40px); overflow-y: auto; }
-#mentor-dialog { overflow: auto; }
 #notice { z-index: 20; border: 1px solid var(--line); background: var(--panel); max-width: min(390px, calc(100vw - 40px)); }
 @media (max-width: 1140px) {
   .kanban { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -239,9 +219,6 @@ dialog { max-height: calc(100vh - 40px); overflow-y: auto; }
 }
 
 .kanban-card .quest { border-bottom: 0; }
-.mentor-sources { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
-.mentor-sources summary { cursor: pointer; font-size: 11px; color: var(--muted); }
-.mentor-sources pre { font: 11px/1.6 var(--font-ui); white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 0; }
 .popup-ring { width: clamp(20px, min(calc(100vh - 18px), 24vw), 45px); }
 .kanban { align-items: stretch; }
 .kanban-column { display: flex; flex-direction: column; }

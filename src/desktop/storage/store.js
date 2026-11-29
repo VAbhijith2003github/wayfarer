@@ -2,7 +2,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
 const {pause,xpTotal,dateKey}=require('../../domain/game');
-const rewardRules=require('../../legacy/rewards');
+const rewardRules=require('../../domain/rewards');
 const VERSION=1;
 const valid=state=>state&&Array.isArray(state.quests)&&Array.isArray(state.areas)&&Array.isArray(state.projects)&&Array.isArray(state.sessions)&&Array.isArray(state.ledger)&&state.journal&&state.days&&state.settings;
 function readSave(file){

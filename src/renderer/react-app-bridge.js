@@ -16,7 +16,13 @@ if (window.wayfarerCloudAccount) {
     timerChanged: syncLiveTimer,
     report: message => { cloudTaskSyncMessage = message; cloudSyncRefresh(); },
     connection: status => {
-      if (status === 'live') { cloudTaskSyncMessage = 'Live sync connected. Changes sync as you make them.'; cloudSyncRefresh(); }
+      const messages = { live: 'Up to date. Changes sync automatically.', pending: 'Saved on this device. Waiting for cloud confirmation…', offline: 'Using saved data. Changes will sync when connected.' };
+      if (messages[status]) { cloudTaskSyncMessage = messages[status]; cloudSyncRefresh(); }
+    },
+    failed: records => {
+      if (!state.cloudWorkspaceSync || state.cloudWorkspaceSync.uid !== cloudAccountUser?.uid) return;
+      for (const record of records) state.cloudWorkspaceSync.pending[record.id] ??= record;
+      save();
     },
     apply: (records, workspace) => {
       if (state !== workspace || restoringBackup || !state.cloudWorkspaceSync?.enabled || state.cloudWorkspaceSync.uid !== cloudAccountUser?.uid) return records.map(record => record.id);

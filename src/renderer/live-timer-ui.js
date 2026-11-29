@@ -12,10 +12,9 @@ async function receiveLiveTimer(snapshot, workspace, uid) {
   if (snapshot.error) throw Error(snapshot.error);
   const sleeping = state.cloudWorkspaceSync?.liveCommand;
   if (sleeping?.action === 'sleep' && snapshot.timer?.id === sleeping.sleepTimer.id && snapshot.version === sleeping.version) return;
-  if (snapshot.timer?.quest && !state.quests.some(q => q.id === snapshot.timer.quest)) {
-    await runTaskSync();
-    if (state !== workspace || cloudAccountUser?.uid !== uid || !state.quests.some(q => q.id === snapshot.timer.quest)) return;
-  }
+  // The workspace listener may deliver the task after the timer listener.
+  // React retries this cached snapshot when its task records are applied.
+  if (snapshot.timer?.quest && !state.quests.some(q => q.id === snapshot.timer.quest)) return;
   if (state.timer && !state.timer.shared) return;
   if (state.cloudWorkspaceSync.liveVersion === snapshot.version && (state.timer?.sharedVersion ?? null) === (snapshot.timer ? snapshot.version : null)) return;
   const previous = state.timer;
@@ -34,8 +33,6 @@ async function receiveLiveTimer(snapshot, workspace, uid) {
       if (state.settings.timerAlerts !== false) window.wayfarerNotifications.show(previous.mode).catch(console.warn);
     }
   } finally { cloudLiveApplying = false; }
-  // Fetch any intervals missed while this device was closed or disconnected.
-  await runTaskSync();
 }
 
 async function syncLiveTimer() {

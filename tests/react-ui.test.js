@@ -200,3 +200,102 @@ test('React alarm popup escapes its label and keeps the stop control functional'
   assert.equal(dom.window.document.querySelector('img'), null);
   dom.window.document.querySelector('button').click(); assert.equal(stopped, true);
 });
+
+test('enabling sync on a fresh device does not upload default areas over existing cloud progress', async t => {
+  const seed = initialState(); let change, writes = 0;
+  const cloud = { device: 'A', status: async () => ({ user: { uid: 'test-user', email: 'fixture@example.com' } }),
+    watch: async () => ({}), unwatch: async () => ({}),
+    onChange: callback => { change = callback; return () => {}; },
+    uploadWorkspace: async records => { writes += records.length; return { uploaded: records.map(record => record.operationId), queued: true }; } };
+  const app = await openWorkspace(seed, cloud); t.after(() => app.dom.window.close());
+  app.document.querySelector('[data-page="settings"]').click();
+  app.document.querySelector('[data-cloud-task="sync"]').click();
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.equal(writes, 0);
+  const remote = initialState(); remote.areas[0].xp = 900;
+  const record = [...workspaceRecords(remote).values()].find(record => record.kind === 'area' && record.key === remote.areas[0].id);
+  change({ kind: 'workspace', uid: 'test-user', records: [record] });
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.equal(app.saved().areas[0].xp, 900); assert.equal(writes, 0);
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('offline React edits reach the SDK queue and reconnect does not recreate healthy listeners', async t => {
+  const seed = initialState();
+  seed.cloudWorkspaceSync = { uid: 'test-user', enabled: true, acknowledged: Object.fromEntries([...workspaceRecords(seed)].map(([key, record]) => [key, JSON.stringify(record)])), pending: {} };
+  let watches = 0; const batches = [];
+  const cloud = { device: 'A', status: async () => ({ user: { uid: 'test-user', email: 'fixture@example.com' } }),
+    watch: async () => { watches++; return {}; }, unwatch: async () => ({}), onChange: () => () => {},
+    uploadWorkspace: async records => { batches.push(records); return { uploaded: records.map(record => record.operationId), queued: true }; } };
+  const app = await openWorkspace(seed, cloud); t.after(() => app.dom.window.close());
+  await new Promise(resolve => setTimeout(resolve, 100));
+  Object.defineProperty(app.window.navigator, 'onLine', { configurable: true, value: false });
+  app.window.dispatchEvent(new app.window.Event('offline'));
+  app.document.querySelector('[data-action="new"]').click();
+  const form = app.document.querySelector('#form'); form.elements.title.value = 'Offline SDK task';
+  form.dispatchEvent(new app.window.Event('submit', { bubbles: true, cancelable: true }));
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.ok(batches.flat().some(record => record.data?.value?.title === 'Offline SDK task'));
+  Object.defineProperty(app.window.navigator, 'onLine', { configurable: true, value: true });
+  app.window.dispatchEvent(new app.window.Event('online'));
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal(watches, 1); assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('account form handles SDK exceptions and successful sign-in without storing the password', async t => {
+  const cloud = { device: 'A', status: async () => ({ user: null }), onChange: () => () => {},
+    signIn: async () => { throw Error('Sign-in failed. Check your email and password.'); } };
+  const app = await openWorkspace(initialState(), cloud); t.after(() => app.dom.window.close());
+  app.document.querySelector('[data-page="settings"]').click();
+  const submit = () => {
+    const form = app.document.querySelector('#cloud-sign-in-form');
+    form.elements.email.value = 'fixture@example.com'; form.elements.password.value = 'sdk-pass-fixture';
+    form.dispatchEvent(new app.window.Event('submit', { bubbles: true, cancelable: true }));
+  };
+  submit(); await new Promise(resolve => setTimeout(resolve, 40));
+  assert.match(app.document.querySelector('#cloud-account-status').textContent, /Check your email and password/);
+  cloud.signIn = async () => ({ user: { uid: 'test-user', email: 'fixture@example.com' } });
+  submit(); await new Promise(resolve => setTimeout(resolve, 40));
+  assert.equal(app.document.querySelector('.cloud-identity strong').textContent, 'fixture@example.com');
+  assert.equal(JSON.stringify(app.saved()).includes('sdk-pass-fixture'), false);
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('a shared timer arriving before its task is adopted when the task snapshot arrives', async t => {
+  const seed = initialState();
+  seed.cloudWorkspaceSync = { uid: 'test-user', enabled: true, acknowledged: Object.fromEntries([...workspaceRecords(seed)].map(([key, record]) => [key, JSON.stringify(record)])), pending: {} };
+  const snapshot = { ...require('../src/domain/live-timer').liveTimerTransition({ timer: null }, 'start',
+    { mode: 'focus', quest: 'late-task', duration: 60000 }, Date.now(), () => 'shared-order-test'), version: 'version-1' };
+  let change;
+  const cloud = { device: 'A', status: async () => ({ user: { uid: 'test-user', email: 'fixture@example.com' } }),
+    watch: async () => ({}), unwatch: async () => ({}), onChange: callback => { change = callback; return () => {}; },
+    getLiveTimer: async () => snapshot,
+    uploadWorkspace: async records => ({ uploaded: records.map(record => record.operationId), queued: true }) };
+  const app = await openWorkspace(seed, cloud); t.after(() => app.dom.window.close());
+  await new Promise(resolve => setTimeout(resolve, 100));
+  change({ kind: 'timer', uid: 'test-user' });
+  await new Promise(resolve => setTimeout(resolve, 50)); assert.equal(app.saved().timer, null);
+  const remote = initialState(); remote.quests.push({ id: 'late-task', title: 'Late task', target: 25, focus: 0, completed: null });
+  change({ kind: 'workspace', uid: 'test-user', records: [...workspaceRecords(remote).values()].filter(record => record.kind === 'task') });
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.equal(app.saved().timer?.quest, 'late-task'); assert.equal(app.saved().timer?.shared, true);
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('startup reconciles the local dirty file before opening the live query', async t => {
+  const seed = initialState();
+  seed.cloudWorkspaceSync = { uid: 'test-user', enabled: true, acknowledged: Object.fromEntries([...workspaceRecords(seed)].map(([key, record]) => [key, JSON.stringify(record)])), pending: {} };
+  seed.projects.push({ id: 'handoff-project', name: 'Old local edit' });
+  require('../src/domain/workspace-sync').captureWorkspaceSync(seed, require('node:crypto').randomUUID);
+  const incoming = { id: require('../src/domain/workspace-sync').workspaceKey('project', 'handoff-project'), kind: 'project', key: 'handoff-project', data: { value: { id: 'handoff-project', name: 'Newer remote edit' } } };
+  const order = []; let change;
+  const cloud = { device: 'A', status: async () => ({ user: { uid: 'test-user', email: 'fixture@example.com' } }),
+    onChange: callback => { change = callback; return () => {}; }, unwatch: async () => ({}),
+    uploadWorkspace: async records => { order.push('cache-handoff'); return { uploaded: records.map(record => record.operationId), queued: true }; },
+    watch: async () => { order.push('watch'); queueMicrotask(() => change({ kind: 'workspace', uid: 'test-user', records: [incoming] })); return {}; } };
+  const app = await openWorkspace(seed, cloud); t.after(() => app.dom.window.close());
+  await new Promise(resolve => setTimeout(resolve, 350));
+  assert.ok(order.indexOf('cache-handoff') >= 0 && order.indexOf('cache-handoff') < order.indexOf('watch'));
+  assert.equal(app.saved().projects.find(project => project.id === 'handoff-project').name, 'Newer remote edit');
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});

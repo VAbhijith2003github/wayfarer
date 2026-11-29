@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.googleapis.com; object-src 'none'; base-uri 'none'">
 <title>Wayfarer</title>
 <link rel="stylesheet" href="styles/style.css">
 <link rel="stylesheet" href="styles/design.css">
 <link rel="stylesheet" href="styles/productivity.css">
+<script defer src="generated/cloud.js"></script>
 <script defer src="generated/react-ui.js"></script>
 <script defer src="../domain/game.js"></script>
 <script defer src="../domain/recurrence.js"></script>
@@ -22,7 +23,6 @@
 <script defer src="features/insights.js"></script>
 <script defer src="../domain/task-reminders.js"></script>
 <script defer src="features/clock-tools.js"></script>
-<script defer src="../domain/task-sync.js"></script>
 <script defer src="../domain/workspace-sync.js"></script>
 <script defer src="../domain/live-timer.js"></script>
 <script defer src="../domain/sleep-pause.js"></script>

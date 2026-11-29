@@ -1,4 +1,4 @@
-const test=require('node:test');const assert=require('node:assert/strict');const rewards=require('../src/legacy/rewards');
+const test=require('node:test');const assert=require('node:assert/strict');const rewards=require('../src/domain/rewards');
 const {initialState,complete,undoCompletion,setHabitCheck,dateKey}=require('../src/domain/game');
 const now=+new Date(2026,10,7,12);
 function sample(count=10){const s=initialState();for(let i=0;i<count;i++){const q={id:'q'+i,title:'Quest '+i,area:i%2?'Mind':'Craft',target:25,focus:0,completed:null};s.quests.push(q);complete(s,q,now-10000+i)}return s}

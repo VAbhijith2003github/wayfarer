@@ -39,57 +39,54 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     const directory = path.join(app.getPath('userData'), 'Progress');
     const store = createStore(directory);
-    let cloudAccount = null;
     if (cloudTest) {
-      const { createCloudAccount } = require('./cloud/cloud-account');
-      const { createCloudSessionStore } = require('./cloud/cloud-session-store');
       const cloudConfig = require('../config/firebase-config.json');
-      const account = createCloudAccount(cloudConfig, cloudConfig.allowedUid || 'CLOUD_SETUP_REQUIRED', fetch, {
-        storage: createCloudSessionStore(app.getPath('userData'), require('electron').safeStorage),
-        safety: require('./cloud/cloud-safety').createCloudSafety({
-          directory: path.join(app.getPath('appData'), 'WayfarerCloudSafety'), projectId: cloudConfig.projectId
-        })
+      const storage = require('./cloud/cloud-session-store').createCloudSessionStore(app.getPath('userData'), require('electron').safeStorage,
+        'firebase-' + cloudConfig.projectId + '.bin');
+      const credentials = storage.load() ?? {};
+      const safety = require('./cloud/cloud-safety').createCloudSafety({
+        directory: path.join(app.getPath('appData'), 'WayfarerCloudSafety'), projectId: cloudConfig.projectId
       });
-      cloudAccount = account;
-      const hostedAuthUrl = require('../config/firebase-config.json').hostedAuthUrl;
-      {
-        hostedSignIn = require('./cloud/hosted-sign-in').createHostedSignIn({ baseUrl: hostedAuthUrl, openBrowser: url => shell.openExternal(url) });
-        const protocolArguments = ['--user-data-dir=' + customProfile, '--wayfarer-cloud-test', '--wayfarer-cloud-device=' + cloudTestDevice];
-        if (process.defaultApp && process.argv[1]) protocolArguments.unshift(path.resolve(process.argv[1]));
-        app.setAsDefaultProtocolClient('wayfarer-test', process.execPath, protocolArguments);
-      }
-      const accountHandler = (channel, handler) => ipcMain.handle(channel, async (event, ...args) => {
-        if (event.sender !== mainWindow?.webContents) return { error: 'Open account settings in the main window.' };
-        try { return await handler(...args); }
-        catch (error) { return { error: error.message, ...(error.code === 'quota' ? { code: 'quota' } : {}) }; }
+      let googleAbort;
+      hostedSignIn = require('./cloud/hosted-sign-in').createHostedSignIn({ baseUrl: cloudConfig.hostedAuthUrl, openBrowser: url => shell.openExternal(url) });
+      const protocolArguments = ['--user-data-dir=' + customProfile, '--wayfarer-cloud-test', '--wayfarer-cloud-device=' + cloudTestDevice];
+      if (process.defaultApp && process.argv[1]) protocolArguments.unshift(path.resolve(process.argv[1]));
+      app.setAsDefaultProtocolClient('wayfarer-test', process.execPath, protocolArguments);
+      ipcMain.handle('cloud-host', async (event, method, ...args) => {
+        if (event.sender !== mainWindow?.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) return { error: 'Open account settings in the main window.' };
+        try {
+          let value;
+          if (method === 'google') {
+            if (googleAbort) throw Error('Sign-in is already in progress.');
+            googleAbort = new AbortController();
+            try { value = await hostedSignIn.signIn(googleAbort.signal); }
+            finally {
+              googleAbort = null;
+              if (mainWindow && !mainWindow.isDestroyed()) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.show(); mainWindow.focus(); }
+            }
+          } else if (method === 'cancel-google') { googleAbort?.abort(); value = true; }
+          else if (method === 'credentials') {
+            const [action, key, entry] = args;
+            if (action === 'available') value = storage.available();
+            else {
+              if (typeof key !== 'string' || !key.startsWith('firebase:') || key.length > 1024) throw Error('Invalid credential key.');
+              if (action === 'get') value = credentials[key] ?? null;
+              else if (action === 'set' || action === 'remove') {
+                if (action === 'set' && JSON.stringify(entry).length > 65536) throw Error('Invalid credential entry.');
+                if (action === 'remove') delete credentials[key]; else credentials[key] = entry;
+                storage.save(credentials); value = true;
+              } else throw Error('Invalid credential operation.');
+            }
+          } else if (method === 'allowance' && ['check', 'reserve', 'refund', 'quota'].includes(args[0])) {
+            const [action, ...values] = args; value = safety[action](...values);
+          } else throw Error('Unknown cloud operation.');
+          return { value };
+        } catch (error) { return { error: error.message, code: error.code === 'quota' ? 'quota' : 'connection' }; }
       });
-      accountHandler('cloud-account:status', () => account.status());
-      accountHandler('cloud-account:sign-in', (email, password) => account.signIn(email, password));
-      accountHandler('cloud-account:reset-password', email => account.sendPasswordReset(email));
-      accountHandler('cloud-account:google', () => account.signInHosted(signal => hostedSignIn.signIn(signal)).finally(() => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          if (mainWindow.isMinimized()) mainWindow.restore();
-          mainWindow.show();
-          mainWindow.focus();
-        }
-      }));
-      accountHandler('cloud-account:sign-out', () => account.signOut());
-      accountHandler('cloud-account:check', () => account.checkAccess());
-      accountHandler('cloud-account:upload-tasks', records => account.uploadTasks(records));
-      accountHandler('cloud-account:download-tasks', token => account.downloadTasks(token));
-      accountHandler('cloud-account:upload-workspace', records => account.uploadWorkspace(records));
-      accountHandler('cloud-account:download-workspace', token => account.downloadWorkspace(token));
-      accountHandler('cloud-account:live-timer', () => account.getLiveTimer());
-      accountHandler('cloud-account:live-timer-command', command => account.commandLiveTimer(command));
-      const sendCloudChange = change => {
-        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('cloud-account:change', change);
-      };
-      accountHandler('cloud-account:watch', force => account.watch(sendCloudChange, force === true));
-      accountHandler('cloud-account:unwatch', () => { account.stopWatching(); return { connected: false }; });
-      app.once('before-quit', () => account.close());
+      app.once('before-quit', () => googleAbort?.abort());
     }
     const powerPause = require('./power/power-pause').createPowerPause({ directory: app.getPath('userData'), store, powerMonitor,
-      account: cloudAccount, send: event => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('power:sleep-pause', event); } });
+      send: event => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('power:sleep-pause', event); } });
     ipcMain.handle('power:pending', event => event.sender === mainWindow?.webContents ? powerPause.pending() : null);
     ipcMain.on('power:ack', (event, id) => { if (event.sender === mainWindow?.webContents) powerPause.acknowledge(id); });
     let backupPreview = null;
@@ -288,7 +285,8 @@ if (!app.requestSingleInstanceLock()) {
       try {
         fs.mkdirSync(programs, { recursive: true });
         const args = [process.defaultApp ? '"' + app.getAppPath() + '"' : '',
-          customProfile ? '--user-data-dir="' + customProfile + '"' : ''].filter(Boolean).join(' ');
+          customProfile ? '--user-data-dir="' + customProfile + '"' : '',
+          cloudTest ? '--wayfarer-cloud-test --wayfarer-cloud-device=' + cloudTestDevice : ''].filter(Boolean).join(' ');
         notificationShortcutReady = shell.writeShortcutLink(shortcut, 'create', {
           target: process.execPath, args, description: 'Wayfarer', icon: appIcon, iconIndex: 0,
           appUserModelId: notificationAppId,

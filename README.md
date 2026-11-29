@@ -139,8 +139,7 @@ wayfarer/
 │   ├── domain/        Shared task, recurrence, sync and timer rules
 │   ├── renderer/      Pages, features, styles and React components
 │   ├── assets/        Icons, images, fonts and audio
-│   ├── config/        Public Firebase configuration and client rules
-│   └── legacy/        Retained compatibility and optional feature modules
+│   └── config/        Public Firebase configuration and preview rules
 ├── tests/             Automated domain, cloud, UI and build checks
 ├── scripts/           Build and test entry points
 ├── docs/              Guides and architecture notes
@@ -173,4 +172,4 @@ wayfarer/
 
 <p align="center"><strong>Less noise. A little more direction.</strong><br>Built by <a href="https://github.com/VAbhijith2003github">Abhijith</a>.</p>
 
-Private-source by default. No general open-source license is granted; bundled fonts and third-party assets retain their respective licenses. Inactive legacy modules remain for compatibility with older data and tests.
+Private-source by default. No general open-source license is granted; bundled fonts and third-party assets retain their respective licenses. Older-save validation remains in the domain layer. Retired AI/view modules and localhost sign-in are removed.

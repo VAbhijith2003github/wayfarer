@@ -7,16 +7,15 @@
   "scripts": {
     "start": "npm run build && electron .",
     "test": "npm run build && node scripts/test.cjs",
-    "build": "node scripts/build.cjs"
+    "build": "node scripts/build.cjs",
+    "test:offline": "npm run build && node scripts/check-sdk-offline.cjs"
   },
   "devDependencies": {
-    "electron": "41.7.1",
+    "electron": "45.5.0",
     "esbuild": "0.28.2",
-    "jsdom": "29.1.1"
-  },
-  "dependencies": {
     "firebase": "13.4.0",
     "html-react-parser": "6.1.10",
+    "jsdom": "29.1.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

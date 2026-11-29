@@ -22,29 +22,33 @@ build it automatically. Use Node 24.12 or newer for the current Firebase SDK.
 
 ## Sync
 
-`useCloudSync` uses `useState`, `useEffect` and `useRef` to manage local changes,
-incoming records, connection state, account scope and consumed remote updates.
+`useCloudSync` keeps incoming records and connection status in React state. The
+browser client in `src/renderer/cloud/client.js` uses Firebase Auth and Firestore
+with persistent IndexedDB caching and the shared-tab cache manager. It owns one
+workspace query and one shared-timer listener. Firebase renews authentication and
+reconnects existing listeners; there is no polling or token-expiry reattachment.
 
-1. Local changes save through the existing store and notify the React controller.
-2. A short debounce uploads only queued operations, with their existing replay
-   protection. There is no 30-second workspace-download interval.
-3. `cloud-realtime.js` attaches one user-scoped Firestore collection listener and
-   one shared-timer listener in Electron's main process. Only changed records are
-   sent to the renderer. Tokens never enter the renderer.
-4. Shared timer changes trigger a read for its compare-and-swap version. A single
-   local deadline handles expiry. There is no 3-second timer-read interval.
-5. Local edits and completed uploads cannot be reverted by an old cached remote
-   snapshot. Active focus tasks defer remote application until their interval ends.
-6. Sign-out and workspace replacement close listeners. Firebase handles transient
-   stream reconnection; terminal errors stop and require reconnecting or **Sync now**.
-   Quota exhaustion does not create a rapid automatic retry loop.
+Local edits are compared with the local file's last-submitted record baseline.
+An SDK batch stages only changed records. The file's dirty entries are cleared
+after the SDK cache confirms them; Firebase then owns durable delivery. The UI
+shows saved/pending/offline/up-to-date separately. Rejected writes report their
+records back to the file adapter for retry. Local Progress files and backups are
+retained; they are not a second HTTP transport.
 
-Initial subscription, reconnection and changed records still incur Firestore
-reads. The client renews authentication near token expiry and reconnects its
-token-scoped listeners. That can incur a fresh initial snapshot, but it does not
-download an unchanged workspace every 30 seconds. Legacy task import is a one-time
-read when enabling an older profile.
+Auth tokens are now necessarily in the browser SDK's memory. A small persistence
+adapter keeps their on-disk representation encrypted through Electron safeStorage,
+rather than writing the Auth session to browser localStorage or IndexedDB. The
+renderer remains sandboxed, with Node disabled, a restrictive CSP, navigation
+blocked, and main-frame-only credential IPC. Server/Admin credentials never enter
+the app. The system-browser Google handoff keeps its secret verifier in main.
 
-No Firestore schema migration, personal save rewrite, expanded access rules or
-Admin credentials are required. The installed application is not updated by this
-source change.
+Shared timer actions use an SDK transaction, an explicit version and a replay
+marker. The transaction also writes any resulting focus-history record. This is
+app-specific coordination: normal offline writes do not make a shared timer safe
+to start or control without connectivity. Sleep commands retain their original
+suspension time in the local save and retry after waking.
+
+New devices do not publish untouched default areas, blank days or blank journal
+entries over existing cloud records. Active-focus protection, tombstones, local
+quota safeguards and the preview query ceiling remain. See [CLOUD.md](CLOUD.md)
+for limits, native verification and test-account setup.

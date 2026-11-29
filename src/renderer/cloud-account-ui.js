@@ -60,17 +60,11 @@ async function runCloudAccount(action, email, password) {
   try {
     const result = action === 'reset-password' ? await window.wayfarerCloudAccount.sendPasswordReset(email) : action === 'google' ? await window.wayfarerCloudAccount.signInGoogle() : action === 'check' ? await window.wayfarerCloudAccount.checkAccess() : action === 'sign-out' ?
       await window.wayfarerCloudAccount.signOut() : await window.wayfarerCloudAccount.signIn(email, password);
-    if (result.error) {
-      const current = await window.wayfarerCloudAccount.status();
-      cloudAccountUser = current.user ?? null;
-      cloudAccountMessage = result.error;
-    } else {
-      if (action !== 'check' && action !== 'reset-password') cloudAccountUser = result.user;
-      cloudAccountMessage = action === 'reset-password' ? 'If an email/password account exists for this address, a reset link has been sent. Check your inbox and spam folder.' : action === 'check' ? 'Firestore access verified.' :
-        action === 'sign-out' ? 'Signed out.' : 'You’re signed in. Your workspace is ready to sync.';
-    }
-  } catch {
-    cloudAccountMessage = 'Could not complete this request. Try again.';
+    if (action !== 'check' && action !== 'reset-password') cloudAccountUser = result.user;
+    cloudAccountMessage = action === 'reset-password' ? 'If an email/password account exists for this address, a reset link has been sent. Check your inbox and spam folder.' : action === 'check' ? 'Cloud connection verified.' :
+      action === 'sign-out' ? 'Signed out.' : 'You’re signed in. Your workspace is ready to sync.';
+  } catch (error) {
+    cloudAccountMessage = error.message || 'Could not complete this request. Try again.';
   } finally {
     password = '';
     cloudAccountBusy = false;
@@ -90,45 +84,24 @@ async function runTaskSync() {
     cloudSyncRefresh();
     return;
   }
-  if (!previousSync) state.cloudWorkspaceSync = { uid, enabled: true, acknowledged: {}, pending: {} };
+  if (!previousSync) {
+    // Opening a new device is not an edit to its default areas or blank day.
+    // Seed only these defaults so they cannot overwrite an existing cloud day.
+    const defaults = workspaceRecords(initialState());
+    for (const [key, record] of workspaceRecords(state)) {
+      const emptyDay = record.kind === 'day' && !record.data.value.quests.length && !record.data.rewards?.length;
+      const emptyJournal = record.kind === 'journal' && !record.data.text.trim() && !record.data.title.trim() && record.data.blocks.every(block => !block.text.trim());
+      if (emptyDay || emptyJournal) defaults.set(key, record);
+    }
+    state.cloudWorkspaceSync = { uid, enabled: true, acknowledged: Object.fromEntries([...defaults].map(([key, record]) => [key, JSON.stringify(record)])), pending: {} };
+  }
   if (!save()) { state.cloudWorkspaceSync = previousSync; return; }
   const sync = state.cloudWorkspaceSync;
   const validScope = () => state === workspace && state.cloudWorkspaceSync === sync && cloudAccountUser?.uid === uid && !restoringBackup;
   cloudTaskSyncBusy = true;
-  let remoteChanged = 0;
   cloudTaskSyncMessage = 'Syncing your workspace…';
   cloudSyncRefresh();
   try {
-    if (!sync.legacyImported) {
-      // Keep earlier standalone cloud tasks, without reviving records already
-      // superseded (including tombstones) by workspace sync.
-      const cloudIds = new Set();
-      let token = ''; const seen = new Set();
-      do {
-        const result = await window.wayfarerCloudAccount.downloadWorkspace(token);
-        if (!validScope()) return;
-        if (result.error) throw Error(result.error);
-        for (const r of result.records) if (r.kind === 'task') cloudIds.add(r.key);
-        token = result.nextPageToken;
-        if (token && seen.has(token)) throw Error('Cloud paging could not finish. Retry sync.');
-        seen.add(token);
-      } while (token);
-      token = ''; seen.clear(); const legacy = [];
-      do {
-        const result = await window.wayfarerCloudAccount.downloadTasks(token);
-        if (!validScope()) return;
-        if (result.error) throw Error(result.error);
-        legacy.push(...result.records);
-        token = result.nextPageToken;
-        if (token && seen.has(token)) throw Error('Cloud paging could not finish. Retry sync.');
-        seen.add(token);
-      } while (token);
-      const localIds = new Set(state.quests.map(q => q.id));
-      acceptTaskSync({ quests: state.quests, timer: state.timer, cloudTaskSync: { enabled: true, pending: {}, acknowledged: {} } },
-        legacy.filter(r => !localIds.has(r.id) && !cloudIds.has(r.id)));
-      sync.legacyImported = true;
-      if (!save()) throw Error('Could not save imported tasks locally.');
-    }
     captureWorkspaceSync(state, id);
     const queue = Object.values(sync.pending).map(record => structuredClone(record));
     for (let offset = 0; offset < queue.length; offset += 20) {
@@ -146,24 +119,21 @@ async function runTaskSync() {
       if (!save()) throw Error('Could not save sync progress locally.');
     }
     // Incoming records are applied by the live React subscription, not a full download.
-    const received = 0;
-    sync.lastSynced = Date.now();
+    sync.lastQueued = Date.now();
     if (!save()) throw Error('Could not save sync progress locally.');
-    const pending = Object.keys(sync.pending).length;
-    cloudTaskSyncMessage = pending ? `${pending} new change(s) queued for the next sync.` :
-      `Workspace synced at ${appTimeFormatter().format(sync.lastSynced)}${received ? ' · ' + received + ' updated on this device' : ''}.`;
+    cloudTaskSyncMessage = Object.keys(sync.pending).length ? 'New changes are waiting to be queued.' :
+      'Changes saved on this device. Sync continues automatically.';
+
   } catch (error) {
     if (validScope()) {
       cloudTaskSyncMessage = error.message;
-      const current = await window.wayfarerCloudAccount.status().catch(() => null);
-      if (current && validScope()) cloudAccountUser = current.user ?? null;
     }
-    return { error: error.message, code: /quota/i.test(error.message) ? 'quota' : 'connection' };
+    return { error: error.message, code: error.code === 'quota' || /quota/i.test(error.message) ? 'quota' : 'connection' };
   } finally {
     cloudTaskSyncBusy = false;
     window.dispatchEvent(new Event('wayfarer-state-saved'));
     if (state === workspace && state.cloudWorkspaceSync === sync && !restoringBackup) {
-      cloudSyncRefresh(remoteChanged > 0);
+      cloudSyncRefresh();
     }
   }
 }
@@ -233,3 +203,10 @@ if (window.wayfarerCloudAccount) {
     window.dispatchEvent(new Event('wayfarer-state-saved'));
   }).catch(() => notify('Cloud account settings could not load. Reopen the test app.'));
 }
+
+if (window.wayfarerCloudAccount) window.wayfarerCloudAccount.onChange(event => {
+  if (event.kind !== 'account') return;
+  cloudAccountUser = event.user;
+  window.dispatchEvent(new Event('wayfarer-state-saved'));
+  cloudSyncRefresh();
+});

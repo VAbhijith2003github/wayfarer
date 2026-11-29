@@ -14,7 +14,7 @@ fs.cpSync(path.join(root, 'src/renderer'), path.join(output, 'renderer'), {
   filter: source => {
     // fs.cp uses extended-length paths on Windows; normalize both operands.
     const relative = path.relative(path.toNamespacedPath(path.join(root, 'src/renderer')), path.toNamespacedPath(source));
-    return relative !== 'react' && !relative.startsWith('react' + path.sep);
+    return !['react', 'cloud'].some(directory => relative === directory || relative.startsWith(directory + path.sep));
   }
 });
 
@@ -24,6 +24,7 @@ buildSync({ ...common, entryPoints: ['src/desktop/main.js'], outfile: 'dist/main
 buildSync({ ...common, entryPoints: ['src/desktop/preload.js'], outfile: 'dist/preload.js',
   platform: 'node', format: 'cjs', target: 'node24', external: ['electron'] });
 buildSync({ ...common, entryPoints: {
+  cloud: 'src/renderer/cloud/entry.js',
   'react-ui': 'src/renderer/react/renderer.jsx',
   timer: 'src/renderer/react/TimerPopup.jsx',
   'alarm-popup': 'src/renderer/react/AlarmPopup.jsx'

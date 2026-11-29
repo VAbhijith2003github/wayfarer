@@ -4,7 +4,6 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createCloudSafety, pacificDay } = require('../src/desktop/cloud/cloud-safety');
-const { createCloudAccount } = require('../src/desktop/cloud/cloud-account');
 
 test('profiles and reopened processes share one project allowance, isolated from another project', t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'wayfarer-allowance-'));
@@ -47,47 +46,4 @@ test('unreadable or locked allowance fails closed instead of issuing cloud reque
   const file = path.join(directory, fs.readdirSync(directory).find(file => file.endsWith('.json')));
   fs.writeFileSync(file, '{broken'); assert.throws(() => safety.check(), { code: 'quota' });
   fs.writeFileSync(file + '.lock', 'busy'); assert.throws(() => safety.check(), { code: 'quota' });
-});
-
-test('429 blocks repeated retries, live reconnects and reopened accounts without further requests', async () => {
-  let calls = 0;
-  const safety = createCloudSafety({ projectId: 'fixture' });
-  const storage = { load: () => ({ projectId: 'fixture', uid: 'user', token: 'token', refreshToken: 'refresh', expiresAt: Date.now() + 3600000 }) };
-  const create = () => createCloudAccount({ projectId: 'fixture' }, 'user', async () => { calls++; return { status: 429 }; }, { safety, storage });
-  await assert.rejects(create().checkAccess(), { code: 'quota' });
-  for (let n = 0; n < 100; n++) {
-    await assert.rejects(create().checkAccess(), { code: 'quota' });
-    await assert.rejects(create().watch(() => {}, true), { code: 'quota' });
-  }
-  assert.equal(calls, 1);
-});
-
-test('a different Firebase project cannot reuse existing session credentials', async () => {
-  let requests = 0;
-  const account = createCloudAccount({ projectId: 'new-project' }, 'user', async () => { requests++; }, {
-    storage: { load: () => ({ projectId: 'old-project', uid: 'user', token: 'old', refreshToken: 'old', expiresAt: Date.now() + 3600000 }) }
-  });
-  assert.equal(account.status().user, null);
-  await assert.rejects(account.checkAccess(), /Sign in/);
-  assert.equal(requests, 0);
-});
-
-test('workspace uploads read only replay markers and never overwrite a later remote version', async () => {
-  const { workspaceKey } = require('../src/domain/workspace-sync');
-  const record = { id: workspaceKey('task', 'fixture'), kind: 'task', key: 'fixture', data: null, operationId: 'once' };
-  let committed = false, reads = 0, commits = 0;
-  const response = (status, body) => ({ ok: status === 200, status, json: async () => body });
-  const account = createCloudAccount({ projectId: 'fixture' }, 'user', async (url, options) => {
-    if (url.endsWith(':commit')) {
-      commits++;
-      if (committed) return response(409, {});
-      const writes = JSON.parse(options.body).writes;
-      assert.equal(writes[0].updateTransforms[0].setToServerValue, 'REQUEST_TIME');
-      assert.deepEqual(writes[1].currentDocument, { exists: false });
-      committed = true; return response(200, {});
-    }
-    reads++; return response(200, { fields: { payload: { stringValue: JSON.stringify({ id: record.id, kind: record.kind, key: record.key, data: record.data }) } } });
-  }, { storage: { load: () => ({ projectId: 'fixture', uid: 'user', token: 'token', refreshToken: 'refresh', expiresAt: Date.now() + 3600000 }) } });
-  await account.uploadWorkspace([record]); assert.equal(reads, 0);
-  await account.uploadWorkspace([record]); assert.equal(reads, 1); assert.equal(commits, 2);
 });

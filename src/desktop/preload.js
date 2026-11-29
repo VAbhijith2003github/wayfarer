@@ -8,27 +8,17 @@ contextBridge.exposeInMainWorld('wayfarerPower', {
 });
 
 if (process.argv.includes('--wayfarer-cloud-test')) {
-  contextBridge.exposeInMainWorld('wayfarerCloudAccount', {
+  const cloudInvoke = async (...args) => {
+    const result = await ipcRenderer.invoke('cloud-host', ...args);
+    if (result.error) throw Object.assign(Error(result.error), { code: result.code });
+    return result.value;
+  };
+  contextBridge.exposeInMainWorld('wayfarerCloudHost', {
     device: process.argv.includes('--wayfarer-cloud-device=B') ? 'B' : 'A',
-    status: () => ipcRenderer.invoke('cloud-account:status'),
-    signIn: (email, password) => ipcRenderer.invoke('cloud-account:sign-in', email, password),
-    sendPasswordReset: email => ipcRenderer.invoke('cloud-account:reset-password', email),
-    signInGoogle: () => ipcRenderer.invoke('cloud-account:google'),
-    signOut: () => ipcRenderer.invoke('cloud-account:sign-out'),
-    checkAccess: () => ipcRenderer.invoke('cloud-account:check'),
-    uploadTasks: records => ipcRenderer.invoke('cloud-account:upload-tasks', records),
-    downloadTasks: token => ipcRenderer.invoke('cloud-account:download-tasks', token),
-    uploadWorkspace: records => ipcRenderer.invoke('cloud-account:upload-workspace', records),
-    downloadWorkspace: token => ipcRenderer.invoke('cloud-account:download-workspace', token),
-    getLiveTimer: () => ipcRenderer.invoke('cloud-account:live-timer'),
-    commandLiveTimer: command => ipcRenderer.invoke('cloud-account:live-timer-command', command),
-    watch: force => ipcRenderer.invoke('cloud-account:watch', force),
-    unwatch: () => ipcRenderer.invoke('cloud-account:unwatch'),
-    onChange: callback => {
-      const handler = (_, event) => callback(event);
-      ipcRenderer.on('cloud-account:change', handler);
-      return () => ipcRenderer.removeListener('cloud-account:change', handler);
-    }
+    credentials: (...args) => cloudInvoke('credentials', ...args),
+    allowance: (...args) => cloudInvoke('allowance', ...args),
+    google: () => cloudInvoke('google'),
+    cancelGoogle: () => cloudInvoke('cancel-google')
   });
 }
 

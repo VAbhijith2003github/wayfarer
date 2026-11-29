@@ -13,7 +13,7 @@ these files does not migrate, read or rewrite an installed user's workspace.
 | `src/renderer/styles/` | Existing themes and component styling |
 | `src/assets/` | Icons, images, licensed fonts and recordings |
 | `src/config/` | Public Firebase app configuration and Firestore client rules |
-| `src/legacy/` | Compatibility rules, optional older features and the retired localhost auth implementation |
+| `src/renderer/cloud/` | Browser Firebase client, Auth/cache setup and SDK batching |
 | `tests/` | Domain, storage, cloud, UI and runtime asset checks |
 | `scripts/` | Cross-platform build and test commands |
 | `dist/` | Ignored build output; the package entry point is `dist/main.js` |
@@ -25,7 +25,9 @@ Use Node 24.12 or newer and run `npm ci`, then `npm start` with a separate
 
 The build bundles Electron startup and preload, bundles React into
 `dist/renderer/generated/`, and copies renderer modules, domain scripts and assets
-into matching runtime folders. It clears only the repository's generated `dist/`
+into matching runtime folders. Firebase and React are bundled browser build
+dependencies; the desktop main process no longer imports a Node Firebase SDK.
+The test runtime is Electron 45.5.0. It clears only the repository's generated `dist/`
 directory. Source and personal profiles are never build-cleanup targets.
 
 `npm test` builds first and runs every `tests/*.test.js` file. The UI tests open
@@ -34,7 +36,8 @@ scripts, styles, fonts, audio and icon paths.
 
 ## Compatibility
 
-Existing domain logic and the save format are unchanged. Compatibility modules
-remain in source rather than being silently deleted or enabled. The installed
+The save format and active domain behavior are retained. Older-save reward rules
+live in `src/domain/rewards.js`; retired AI, reward screens and localhost sign-in
+modules were removed. The installed
 application and the separate `outputs/Wayfarer` development runtime are not
 overwritten by this repository reorganization.
