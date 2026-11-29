@@ -4,7 +4,7 @@
 
 Two older test instances continued running the previous polling code after the source was updated. Full workspace reads every 30 seconds and timer reads every 3 seconds could consume roughly 19,000 reads per hour across the two instances with their then-current records. Those test processes were stopped. The installed application and its personal save were not changed.
 
-The replacement Firebase project is `wayfarer-11-2026`; preview access is restricted to `AopDWCX9wmgDhTXfnJSCUUglvKy2`. Old-project sessions are rejected. Use a separate new test profile rather than importing or enabling sync for a personal workspace.
+The replacement Firebase project is `wayfarer-11-2026`; preview access is restricted to `87xIyB3vhoSuZQ8dr6RzsCSJ8rP2`. Old-project sessions are rejected. Use a separate new test profile rather than importing or enabling sync for a personal workspace.
 
 ## Changes
 

@@ -3,7 +3,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function owner(userId) {
       return request.auth != null
-        && request.auth.uid == 'AopDWCX9wmgDhTXfnJSCUUglvKy2'
+        && request.auth.uid == '87xIyB3vhoSuZQ8dr6RzsCSJ8rP2'
         && request.auth.uid == userId;
     }
     match /users/{userId} {
