@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {validQuestDate,questDisplayDate,questCalendarMonth,questWeekDays,shiftQuestDay}=require('../src/renderer/features/quest-views');
+const {validQuestDate,questDisplayDate,questCalendarMonth,questWeekDays,shiftQuestDay}=require('../src/domain/task-dates');
 test('quest scheduling validates dates and uses existing completion and commitment dates',()=>{
  assert.equal(validQuestDate('2028-02-29'),true);assert.equal(validQuestDate('2027-02-29'),false);assert.equal(validQuestDate('2026-02-31'),false);
  const state={days:{'2026-11-03':{quests:['a']},'2026-11-06':{quests:['a']}}};

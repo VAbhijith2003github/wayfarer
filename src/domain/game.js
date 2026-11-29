@@ -341,7 +341,7 @@ function deleteCompletion(state, quest, now) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { productivityTiers, tierOf, enableProductivity, initialState, dateKey, dayDue, dayInfo, commit, xpTotal, rankOf, start, pause, tick, complete, isFocusLocked, undoCompletion, deleteCompletion, MINUTE, HABIT_REWARD_XP, HABIT_MISS_XP, habitXPStart, settleHabits, setHabitCheck, removeHabitTodayXP };
+  module.exports = { BASE_XP, SPEED_XP, MISS_XP, CLEAR_XP, disciplines, prompts, ranks, migrateHabitIdentities, assignTaskProject, settle, habitXPDate, elapsed, activeFocus, checkPenance, completionAwardIndex, productivityTiers, tierOf, enableProductivity, initialState, dateKey, dayDue, dayInfo, commit, xpTotal, rankOf, start, pause, tick, complete, isFocusLocked, undoCompletion, deleteCompletion, MINUTE, HABIT_REWARD_XP, HABIT_MISS_XP, habitXPStart, settleHabits, setHabitCheck, removeHabitTodayXP };
 }
 
 

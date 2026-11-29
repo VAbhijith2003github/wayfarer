@@ -1,0 +1,47 @@
+import { installGameRules } from "./controllers/game";
+import { installRecurringRules } from "./controllers/recurrence";
+import { installBoard } from "./controllers/board";
+import { installJournal } from "./controllers/journal";
+import { installReports } from "./controllers/reports";
+import { installFocusAudio } from "./controllers/focusAudio";
+import { installHabits } from "./controllers/habits";
+import { installTaskBoard } from "./controllers/taskBoard";
+import { installPlanner } from "./controllers/planner";
+import { installBackupAndRecurrence } from "./controllers/backupAndRecurrence";
+import { installInsights } from "./controllers/insights";
+import { installTaskReminderRules } from "./controllers/taskReminders";
+import { installClock } from "./controllers/clock";
+import { installWorkspaceSyncRules } from "./controllers/workspaceSync";
+import { installLiveTimerRules } from "./controllers/liveTimer";
+import { installSleepRules } from "./controllers/sleepPause";
+import { installWorkspaceController } from "./controllers/workspaceController";
+import { installAccount } from "./controllers/account";
+import { installSharedTimer } from "./controllers/sharedTimer";
+import { installSleepEvents } from "./controllers/sleep";
+import { installDatePicker } from "./controllers/datePicker";
+import { installSyncController } from "./controllers/syncController";
+
+export function installWorkspace(runtime) {
+  installGameRules(runtime);
+  installRecurringRules(runtime);
+  installBoard(runtime);
+  installJournal(runtime);
+  installReports(runtime);
+  installFocusAudio(runtime);
+  installHabits(runtime);
+  installTaskBoard(runtime);
+  installPlanner(runtime);
+  installBackupAndRecurrence(runtime);
+  installInsights(runtime);
+  installTaskReminderRules(runtime);
+  installClock(runtime);
+  installWorkspaceSyncRules(runtime);
+  installLiveTimerRules(runtime);
+  installSleepRules(runtime);
+  installWorkspaceController(runtime);
+  installAccount(runtime);
+  installSharedTimer(runtime);
+  installSleepEvents(runtime);
+  installDatePicker(runtime);
+  installSyncController(runtime);
+}

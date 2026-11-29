@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { focusReport } = require('../src/renderer/features/chronicle');
+const { focusReport } = require('../src/domain/focus-report');
 
 test('date-range reports clip sessions at midnight and apply the project filter', () => {
   const minutes = n => n * 60000;

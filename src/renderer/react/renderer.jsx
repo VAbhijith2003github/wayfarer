@@ -1,66 +1,136 @@
-import React, { memo, useState } from 'react';
-import { createRoot } from 'react-dom/client';
-import { flushSync } from 'react-dom';
-import parse from 'html-react-parser';
-import { WorkspaceShell } from './WorkspaceShell';
-import { CloudSyncController } from './useCloudSync';
-
+import React, {
+  memo,
+  useState,
+  useSyncExternalStore,
+  useEffect,
+  useRef,
+} from "react";
+import { createRoot } from "react-dom/client";
+import { createPortal, flushSync } from "react-dom";
+import { WorkspaceShell } from "./WorkspaceShell";
+import { CloudSyncController } from "./useCloudSync";
+import { WorkspaceProvider } from "./state/WorkspaceContext";
+import { createWorkspace } from "./runtime/create-workspace";
 const Shell = memo(WorkspaceShell);
-const regions = new Map();
-const options = { transform(element, node) {
-  // Rich text is managed by the journal's selection-aware editor, not React's
-  // input reconciliation. Everything surrounding it remains a React tree.
-  if (node.attribs?.contenteditable && React.isValidElement(element)) return React.cloneElement(element, { suppressContentEditableWarning: true });
-  return element;
-} };
-
-function WorkspaceView({ model }) {
-  return <>{parse(model.markup, options)}</>;
+function createRegions() {
+  const regions = new Map(),
+    listeners = new Set();
+  let snapshot = [],
+    revision = 0;
+  const workspaceIds = new WeakMap();
+  let nextWorkspaceId = 0;
+  const update = (target, content) => {
+    if (!target) return;
+    for (const element of regions.keys())
+      if (element !== target && target.contains(element))
+        regions.delete(element);
+    if (runtime.state && !workspaceIds.has(runtime.state))
+      workspaceIds.set(runtime.state, ++nextWorkspaceId);
+    const reset =
+      target.id === "form"
+        ? ++revision
+        : (target.dataset.page ?? target.id) +
+          ":" +
+          (workspaceIds.get(runtime.state) ?? 0);
+    regions.set(target, {
+      target,
+      content,
+      reset,
+    });
+    snapshot = [...regions.values()];
+    flushSync(() => {
+      for (const listener of listeners) listener();
+    });
+  };
+  return {
+    getSnapshot: () => snapshot,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    render: update,
+    text: update,
+    dispose(target) {
+      regions.delete(target);
+    },
+    startSync: null,
+  };
 }
-
-function Region({ initial, bind }) {
-  const [model, setModel] = useState(initial);
-  bind(setModel);
-  // Existing page transitions deliberately reset form defaults. Keep that
-  // behavior rather than letting uncontrolled inputs retain a different task.
-  return <WorkspaceView key={model.revision} model={model} />;
-}
-
-function disposeChildren(target) {
-  for (const [element, region] of regions) {
-    if (element !== target && target.contains(element)) {
-      region.root.unmount(); regions.delete(element);
-    }
+const regions = createRegions();
+const runtime = createWorkspace(regions);
+function WorkspaceEvents({ children }) {
+  const boundary = useRef(null);
+  useEffect(() => {
+    const node = boundary.current;
+    const change = (event) => runtime.events.dispatch("change", event);
+    node.addEventListener("change", change);
+    return () => node.removeEventListener("change", change);
+  }, []);
+  const props = {};
+  for (const [type, name] of Object.entries({
+    click: "Click",
+    input: "Input",
+    submit: "Submit",
+    keydown: "KeyDown",
+    keyup: "KeyUp",
+    pointerdown: "PointerDown",
+    pointermove: "PointerMove",
+    pointerup: "PointerUp",
+    pointercancel: "PointerCancel",
+    focusin: "Focus",
+    focusout: "Blur",
+    paste: "Paste",
+    copy: "Copy",
+    cut: "Cut",
+    dragstart: "DragStart",
+    dragover: "DragOver",
+    drop: "Drop",
+  })) {
+    props["on" + name] = (event) => runtime.events.dispatch(type, event);
+    props["on" + name + "Capture"] = (event) =>
+      runtime.events.dispatch(type, event, true);
   }
+  return (
+    <div className="workspace-root" ref={boundary} {...props}>
+      {children}
+    </div>
+  );
 }
-
-function renderMarkup(target, markup) {
-  if (!target) return;
-  disposeChildren(target);
-  let region = regions.get(target);
-  const model = { markup: String(markup), revision: (region?.revision ?? 0) + 1 };
-  flushSync(() => {
-    if (!region) {
-      region = { root: createRoot(target), revision: 0 };
-      regions.set(target, region);
-      region.root.render(<Region initial={model} bind={setter => { region.update = setter; }} />);
-    } else region.update(model);
-  });
-  region.revision = model.revision;
-}
-
-let startController;
 function Application() {
+  const slots = useSyncExternalStore(regions.subscribe, regions.getSnapshot);
   const [bridge, setBridge] = useState(null);
-  startController = setBridge;
-  return <><Shell />{bridge && <CloudSyncController bridge={bridge} />}</>;
+  regions.startSync = setBridge;
+  return (
+    <WorkspaceProvider runtime={runtime}>
+      <WorkspaceEvents>
+        <Shell />
+        {slots
+          .filter(
+            ({ target }) =>
+              ![
+                "sidebar-progress",
+                "location",
+                "view",
+                "form",
+                "notice",
+              ].includes(target.id),
+          )
+          .map(({ target, content, reset }, index) =>
+            createPortal(
+              <React.Fragment key={reset}>{content}</React.Fragment>,
+              target,
+              target.id || String(index),
+            ),
+          )}
+        {bridge && <CloudSyncController bridge={bridge} />}
+      </WorkspaceEvents>
+    </WorkspaceProvider>
+  );
 }
-
-const root = createRoot(document.getElementById('react-app'));
+const root = createRoot(document.getElementById("react-app"));
 flushSync(() => root.render(<Application />));
-window.wayfarerReact = {
-  render: renderMarkup,
-  text: (target, value) => renderMarkup(target, String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]))),
-  startSync: bridge => startController(bridge),
-  dispose: target => { disposeChildren(target); const region = regions.get(target); region?.root.unmount(); regions.delete(target); }
-};
+window.wayfarerWorkspace = runtime;
+runtime.start();
+window.addEventListener("pagehide", () => runtime.dispose(), {
+  once: true,
+});

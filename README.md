@@ -153,10 +153,10 @@ wayfarer/
 | Start with | For |
 | :--- | :--- |
 | [`main.js`](src/desktop/main.js) Â· [`preload.js`](src/desktop/preload.js) | Windows, tray, desktop integration, and the app bridge |
-| [`ui.js`](src/renderer/ui.js) Â· [`game.js`](src/domain/game.js) | Interface, focus sessions, completion, and progress rules |
-| [`planner.js`](src/renderer/features/planner.js) Â· [`recurrence.js`](src/domain/recurrence.js) | Daily planning and recurring tasks |
-| [`journal.js`](src/renderer/features/journal.js) Â· [`habits.js`](src/renderer/features/habits.js) | Journaling and habit tracking |
-| [`workspace-sync.js`](src/domain/workspace-sync.js) Â· [`cloud-account.js`](src/desktop/cloud/cloud-account.js) | Synced records, accounts, and cloud requests |
+| [`renderer.jsx`](src/renderer/react/renderer.jsx) Â· [`game.js`](src/domain/game.js) | Interface, focus sessions, completion, and progress rules |
+| [`Daily planner`](src/renderer/react/features/planner/PlannerDayView.jsx) Â· [`recurrence.js`](src/domain/recurrence.js) | Daily planning and recurring tasks |
+| [`Journal`](src/renderer/react/features/journal/JournalWorkspace.jsx) Â· [`Habits`](src/renderer/react/features/habits/HabitsPage.jsx) | Journaling and habit tracking |
+| [`workspace-sync.js`](src/domain/workspace-sync.js) Â· [`Firebase client`](src/renderer/cloud/client.js) | Synced records, accounts, and cloud requests |
 | [`live-timer.js`](src/domain/live-timer.js) Â· [`power-pause.js`](src/desktop/power/power-pause.js) | Shared timers and durable sleep pauses |
 | [`hosted-sign-in.js`](src/desktop/cloud/hosted-sign-in.js) | Public-site sign-in handoff |
 | [`README.txt`](docs/USER_GUIDE.txt) | Existing user guide, XP rules, and update notes |
@@ -173,3 +173,5 @@ wayfarer/
 <p align="center"><strong>Less noise. A little more direction.</strong><br>Built by <a href="https://github.com/VAbhijith2003github">Abhijith</a>.</p>
 
 Private-source by default. No general open-source license is granted; bundled fonts and third-party assets retain their respective licenses. Older-save validation remains in the domain layer. Retired AI/view modules and localhost sign-in are removed.
+
+React components, shared state, controller boundaries and validation are described in [React architecture](docs/REACT_ARCHITECTURE.md).

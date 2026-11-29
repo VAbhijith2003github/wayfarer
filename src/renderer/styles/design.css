@@ -586,3 +586,6 @@ h1, h2, h3, h4, h5, h6, summary, button,
 
 /* React shell participates in the existing workspace grid. */
 #react-app { display: contents; }
+
+/* The React event boundary must not introduce a layout box. */
+.workspace-root { display: contents; }

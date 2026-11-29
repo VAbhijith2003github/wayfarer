@@ -8,8 +8,9 @@ these files does not migrate, read or rewrite an installed user's workspace.
 | `src/desktop/` | Electron startup and preload; `cloud/`, `storage/`, and `power/` services |
 | `src/domain/` | Shared state transitions, recurrence, reminders and sync records |
 | `src/renderer/` | HTML entry pages and app orchestration |
-| `src/renderer/features/` | Task views, planner, journal, reports, habits, clock and audio |
-| `src/renderer/react/` | React shell, popup components, rendering adapter and sync hooks |
+| `src/renderer/react/features/` | Modular JSX task views, planner, journal, reports, habits and clock |
+| `src/renderer/react/` | One React root, shared workspace store, reusable controls and sync hooks |
+| `src/renderer/react/runtime/` | Scoped feature controllers, commands and subscription cleanup |
 | `src/renderer/styles/` | Existing themes and component styling |
 | `src/assets/` | Icons, images, licensed fonts and recordings |
 | `src/config/` | Public Firebase app configuration and Firestore client rules |
@@ -41,3 +42,5 @@ live in `src/domain/rewards.js`; retired AI, reward screens and localhost sign-i
 modules were removed. The installed
 application and the separate `outputs/Wayfarer` development runtime are not
 overwritten by this repository reorganization.
+
+See [React architecture](REACT_ARCHITECTURE.md) for the component and state boundaries.

@@ -89,7 +89,7 @@ test('React sync subscribes once, uploads local changes and applies remote chang
   form.dispatchEvent(new app.window.Event('submit', { bubbles: true, cancelable: true }));
   await wait();
   assert.ok(uploads > 0, JSON.stringify({ pending: app.saved().cloudWorkspaceSync.pending, notice: app.document.querySelector('#cloud-task-sync-status')?.textContent, errors: app.errors.map(e => e.message), tasks: app.saved().quests.map(q => q.title) }));
-  app.window.eval("state.quests.find(task => task.id === 'remote-task').title = 'Newer local edit'; save();");
+  app.window.wayfarerWorkspace.state.quests.find(task => task.id === 'remote-task').title = 'Newer local edit'; app.window.wayfarerWorkspace.save();
   await wait();
   assert.equal(app.saved().quests.find(task => task.id === 'remote-task').title, 'Newer local edit', 'cached cloud records cannot revert an acknowledged local edit');
   const before = { uploads, reads, watches };
@@ -125,7 +125,7 @@ test('React preserves journal editing, alarm repeat controls and settings select
   assert.equal(document.querySelector('#clock-alarm-list [data-action="clock-edit-alarm"]') !== null, true);
   document.querySelector('[data-page="settings"]').click();
   await new Promise(resolve => setTimeout(resolve, 10));
-  window.eval("state.settings.theme = 'studio-black'; state.settings.font = 'inter'; save(); render();");
+  window.wayfarerWorkspace.state.settings.theme = 'studio-black'; window.wayfarerWorkspace.state.settings.font = 'inter'; window.wayfarerWorkspace.save(); window.wayfarerWorkspace.render();
   assert.equal(document.documentElement.dataset.theme, 'studio-black');
   assert.equal(document.documentElement.dataset.font, 'inter');
   assert.deepEqual(app.errors.map(error => error.message), []);
@@ -146,7 +146,7 @@ test('React virtual history and task views survive repeated mounting and scrolli
     document.querySelector('[data-page="quests"]').click();
     await new Promise(resolve => setTimeout(resolve, 10));
     for (const view of ['list', 'calendar', 'timeline', 'kanban']) {
-      window.eval(`state.settings.questView = '${view}'; render();`);
+      window.wayfarerWorkspace.state.settings.questView = view; window.wayfarerWorkspace.render();
       assert.ok(document.querySelector('#view').textContent.trim());
     }
   }
@@ -297,5 +297,102 @@ test('startup reconciles the local dirty file before opening the live query', as
   await new Promise(resolve => setTimeout(resolve, 350));
   assert.ok(order.indexOf('cache-handoff') >= 0 && order.indexOf('cache-handoff') < order.indexOf('watch'));
   assert.equal(app.saved().projects.find(project => project.id === 'handoff-project').name, 'Newer remote edit');
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('populated React screens render task text, habits and project charts without serialized elements', async t => {
+  const seed = initialState();
+  const now = Date.now(), date = require('../src/domain/game').dateKey(now);
+  seed.projects.push({ id: 'project-a', name: 'Study & practice' });
+  seed.quests.push({ id: 'task-a', title: 'Read <notes> & practise', description: 'A "quoted" description', project: 'project-a', target: 25, focus: 60000, completed: null, plannedDate: date });
+  seed.sessions.push({ quest: 'task-a', project: 'project-a', mode: 'focus', start: now - 60000, duration: 60000 });
+  seed.habitMonths[date.slice(0, 7)] = [{ id: 'habit-a', name: 'Read & learn', checked: {} }];
+  seed.notifications = [{ title: 'Test alert', body: 'A <literal> message', at: now, read: false }];
+  const app = await openWorkspace(seed); t.after(() => app.dom.window.close());
+  for (const page of ['camp', 'quests', 'habits', 'history', 'notifications', 'settings']) {
+    app.document.querySelector(`[data-page="${page}"]`).click();
+    await new Promise(resolve => setTimeout(resolve, 15));
+    assert.ok(app.document.querySelector('#view').textContent.trim(), page);
+    assert.ok(!app.document.querySelector('#view').textContent.includes('[object Object]'), page);
+    assert.equal(app.document.querySelector('#view notes'), null);
+  }
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('React date fields open the custom picker and preserve input behavior', async t => {
+  const app = await openWorkspace(); t.after(() => app.dom.window.close());
+  const { document, window } = app;
+  document.querySelector('[data-action="new"]').click();
+  const input = document.querySelector('#form [name="plannedDate"]');
+  const trigger = input.nextElementSibling;
+  assert.ok(trigger.classList.contains('date-field-trigger'));
+  trigger.click();
+  const picker = document.querySelector('.wayfarer-date-picker');
+  assert.equal(picker.dataset.open, 'true');
+  const choice = picker.querySelector('[data-date-value]:not(:disabled)');
+  const selected = choice.dataset.dateValue;
+  choice.click();
+  assert.equal(input.value, selected);
+  document.querySelector('#form').elements.title.value = 'Date picker task';
+  document.querySelector('#form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  assert.equal(app.saved().quests.find(task => task.title === 'Date picker task').plannedDate, selected);
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('modular React task details edit correctly and retain focus when another save publishes', async t => {
+  const seed = initialState();
+  seed.quests.push({ id: 'edit-task', title: 'Before edit', description: 'Original notes', target: 25, focus: 0, completed: null });
+  const app = await openWorkspace(seed); t.after(() => app.dom.window.close());
+  const { document, window } = app;
+  document.querySelector('[data-page="quests"]').click();
+  await new Promise(resolve => setTimeout(resolve, 15));
+  document.querySelector('[data-action="quest-details"][data-id="edit-task"]').click();
+  document.querySelector('[data-action="edit-task-details"]').click();
+  const input = document.querySelector('#form').elements.title;
+  input.focus(); input.value = 'After edit & notes';
+  window.wayfarerWorkspace.save();
+  assert.equal(document.querySelector('#form').elements.title, input);
+  assert.equal(document.activeElement, input);
+  assert.equal(input.value, 'After edit & notes');
+  document.querySelector('#form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  assert.equal(app.saved().quests.find(task => task.id === 'edit-task').title, 'After edit & notes');
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('workspace disposal unsubscribes feature account listeners and stops local intervals', async t => {
+  let subscriptions = 0, active = 0;
+  const cloud = { device: 'A', status: async () => ({ user: null }),
+    onChange: () => { subscriptions++; active++; return () => { active--; }; }, unwatch: async () => ({}) };
+  const app = await openWorkspace(initialState(), cloud); t.after(() => app.dom.window.close());
+  assert.ok(subscriptions > 0);
+  app.window.wayfarerWorkspace.dispose();
+  assert.equal(active, 0);
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('React checkbox clicks persist form settings and repeated alarm selections', async t => {
+  const app = await openWorkspace(); t.after(() => app.dom.window.close());
+  const { document, window } = app;
+  document.querySelector('[data-page="settings"]').click();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  const form = document.querySelector('#settings-form');
+  const alert = form.elements.timerAlerts;
+  assert.equal(alert.checked, true);
+  alert.click();
+  assert.equal(alert.checked, false);
+  form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  assert.equal(app.saved().settings.timerAlerts, false);
+  document.querySelector('[data-page="clock-tools"]').click();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  document.querySelector('[data-action="clock-view"][data-id="alarms"]').click();
+  document.querySelector('[data-action="clock-add-alarm"]').click();
+  const alarmForm = document.querySelector('#form');
+  alarmForm.elements.repeatAlarm.click();
+  assert.equal(alarmForm.elements.repeatAlarm.checked, true);
+  const day = alarmForm.querySelector('[name="alarmDays"]');
+  day.click();
+  assert.equal(day.checked, true);
+  alarmForm.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  assert.deepEqual(app.saved().clock.alarms[0].weekdays, [Number(day.value)]);
   assert.deepEqual(app.errors.map(error => error.message), []);
 });
