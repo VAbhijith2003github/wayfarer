@@ -3,8 +3,9 @@
 function createCloudAccount(config, allowedUid, request = fetch, options = {}) {
   const storage = options.storage;
   const clock = options.now ?? Date.now;
+  const safety = options.safety ?? require('./cloud-safety').createCloudSafety({ projectId: config.projectId, now: clock });
   let session = storage?.load() ?? null;
-  if (session && (session.uid !== allowedUid || typeof session.refreshToken !== 'string' || !session.refreshToken || typeof session.token !== 'string' || !Number.isFinite(session.expiresAt))) session = null;
+  if (session && (session.projectId !== config.projectId || session.uid !== allowedUid || typeof session.refreshToken !== 'string' || !session.refreshToken || typeof session.token !== 'string' || !Number.isFinite(session.expiresAt))) session = null;
   let refreshing = null;
   let revision = 0;
   let signingIn = false;
@@ -12,14 +13,14 @@ function createCloudAccount(config, allowedUid, request = fetch, options = {}) {
   let resettingPassword = false;
   let realtime;
 
-  function stopWatching() { realtime?.stop(); }
+  function stopWatching() { realtime?.stop(); realtime = null; }
 
   function status() {
     if (session && session.expiresAt <= clock() && !session.refreshToken) session = null;
     return { user: session ? { uid: session.uid, email: session.email } : null };
   }
 
-  function persist() { if (session?.refreshToken) storage?.save(session); }
+  function persist() { if (session) session.projectId = config.projectId; if (session?.refreshToken) storage?.save(session); }
   async function freshSession(force = false) {
     if (!session) throw Error('Sign in before syncing.');
     if (!force && session.expiresAt > clock() + 60000) return;
@@ -51,6 +52,9 @@ function createCloudAccount(config, allowedUid, request = fetch, options = {}) {
 
   async function databaseRequest(suffix, options = {}) {
     if (!status().user) throw Error('Sign in before syncing tasks.');
+    // Collection reads reserve the entire requested page before network access.
+    const writes = options.body ? JSON.parse(options.body).writes?.length ?? 1 : 0;
+    safety.reserve(writes ? 0 : /[?&]pageSize=100(?:&|$)/.test(suffix) ? 100 : 1, writes);
     await freshSession();
     const current = session;
     let response;
@@ -69,6 +73,7 @@ function createCloudAccount(config, allowedUid, request = fetch, options = {}) {
     }
     if (response.status === 403) throw Error('Firestore denied task sync. Check the published rules.');
     if (response.status === 429) {
+      safety.quota(); stopWatching();
       const error = Error('Cloud quota reached. Your changes remain saved on this device. Retry when quota is available.');
       error.code = 'quota'; throw error;
     }
@@ -91,9 +96,10 @@ function createCloudAccount(config, allowedUid, request = fetch, options = {}) {
     status,
     async watch(emit, force = false) {
       if (!status().user) throw Error('Sign in before connecting live sync.');
+      safety.check();
       if (!realtime) {
         const { createRealtimeClient, createRealtimeSession } = require('./cloud-realtime');
-        realtime = createRealtimeSession({ connect: options.connectRealtime ?? createRealtimeClient(config),
+        realtime = createRealtimeSession({ connect: options.connectRealtime ?? createRealtimeClient(config, null, { safety }),
           credentials: async () => { await freshSession(); return { ...session }; }, now: clock });
       }
       await realtime.start(emit, force);
@@ -147,7 +153,8 @@ function createCloudAccount(config, allowedUid, request = fetch, options = {}) {
         const key = sharedSessionKey(value.lastSegment);
         const record = { id: workspaceKey('session', key), kind: 'session', key, data: { value: value.lastSegment } };
         if (!validWorkspaceRecord(record)) throw Error('The shared focus interval is invalid.');
-        writes.push({ update: { name: root + '/workspaceRecords/' + record.id, fields: { payload: { stringValue: JSON.stringify(record) } } } });
+        writes.push({ update: { name: root + '/workspaceRecords/' + record.id, fields: { payload: { stringValue: JSON.stringify(record) } } },
+          updateTransforms: [{ fieldPath: 'modifiedAt', setToServerValue: 'REQUEST_TIME' }] });
       }
       writes.push({ update: { name: root + '/liveTimerOperations/' + command.operationId,
         fields: { command: { stringValue: JSON.stringify(command) } } }, currentDocument: { exists: false } });
@@ -196,16 +203,17 @@ function createCloudAccount(config, allowedUid, request = fetch, options = {}) {
       for (const record of records) {
         const payload = JSON.stringify({ id: record.id, kind: record.kind, key: record.key, data: record.data });
         const marker = '/users/' + session.uid + '/workspaceOperations/' + record.operationId;
-        const previous = await databaseRequest(marker);
-        if (previous.ok) {
-          if ((await previous.json()).fields?.payload?.stringValue !== payload) throw Error('The saved operation does not match this change.');
-        } else {
-          if (previous.status !== 404) throw Error('Could not check this change. Retry sync.');
-          const result = await databaseRequest(':commit', { method: 'POST', body: JSON.stringify({ writes: [
-            { update: { name: root + '/workspaceRecords/' + record.id, fields: { payload: { stringValue: payload } } } },
-            { update: { name: root + '/workspaceOperations/' + record.operationId, fields: { payload: { stringValue: payload } } }, currentDocument: { exists: false } }
-          ] }) });
-          if (!result.ok) throw Error('Could not upload this change. Retry sync.');
+        // Commit first: the atomic create-only marker makes retries idempotent.
+        // Normal uploads need zero document reads; only a replay checks its marker.
+        const result = await databaseRequest(':commit', { method: 'POST', body: JSON.stringify({ writes: [
+          { update: { name: root + '/workspaceRecords/' + record.id, fields: { payload: { stringValue: payload } } },
+            updateTransforms: [{ fieldPath: 'modifiedAt', setToServerValue: 'REQUEST_TIME' }] },
+          { update: { name: root + '/workspaceOperations/' + record.operationId, fields: { payload: { stringValue: payload } } }, currentDocument: { exists: false } }
+        ] }) });
+        if (!result.ok) {
+          if (![400, 409, 412].includes(result.status)) throw Error('Could not upload this change. Retry sync.');
+          const previous = await databaseRequest(marker);
+          if (!previous.ok || (await previous.json()).fields?.payload?.stringValue !== payload) throw Error('The saved operation does not match this change.');
         }
         uploaded.push(record.operationId);
       }
@@ -267,20 +275,17 @@ function createCloudAccount(config, allowedUid, request = fetch, options = {}) {
       const uploaded = [];
       for (const record of records) {
         const marker = '/users/' + uid + '/taskSyncOperations/' + record.operationId;
-        const previous = await databaseRequest(marker);
-        if (previous.ok) {
-          const prior = await previous.json();
-          if (prior.fields?.taskId?.stringValue !== record.id ||
-              prior.fields?.payload?.stringValue !== JSON.stringify(record.payload)) throw Error('Task operation does not match the saved change.');
-        } else {
-          if (previous.status !== 404) throw Error('Could not check the task upload. Retry sync.');
-          const fields = { payload: { stringValue: JSON.stringify(record.payload) }, operationId: { stringValue: record.operationId } };
-          const result = await databaseRequest(':commit', { method: 'POST', body: JSON.stringify({ writes: [
-            { update: { name: root + '/tasks/' + record.id, fields } },
-            { update: { name: root + '/taskSyncOperations/' + record.operationId,
-              fields: { taskId: { stringValue: record.id }, payload: fields.payload } }, currentDocument: { exists: false } }
-          ] }) });
-          if (!result.ok) throw Error('The task upload could not finish. Retry sync.');
+        const fields = { payload: { stringValue: JSON.stringify(record.payload) }, operationId: { stringValue: record.operationId } };
+        const result = await databaseRequest(':commit', { method: 'POST', body: JSON.stringify({ writes: [
+          { update: { name: root + '/tasks/' + record.id, fields } },
+          { update: { name: root + '/taskSyncOperations/' + record.operationId,
+            fields: { taskId: { stringValue: record.id }, payload: fields.payload } }, currentDocument: { exists: false } }
+        ] }) });
+        if (!result.ok) {
+          if (![400, 409, 412].includes(result.status)) throw Error('The task upload could not finish. Retry sync.');
+          const previous = await databaseRequest(marker);
+          const prior = previous.ok ? await previous.json() : null;
+          if (prior?.fields?.taskId?.stringValue !== record.id || prior?.fields?.payload?.stringValue !== JSON.stringify(record.payload)) throw Error('Task operation does not match the saved change.');
         }
         uploaded.push(record.operationId);
       }

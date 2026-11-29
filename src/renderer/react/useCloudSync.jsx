@@ -7,11 +7,16 @@ export function useCloudSync(bridge) {
   const [attempt, setAttempt] = useState(0);
   const [blocked, setBlocked] = useState(false);
   const consumed = useRef(new Map());
+  const connectionValue = useRef(connection);
+  connectionValue.current = connection;
   const active = Boolean(local.uid && local.enabled && !local.restoring);
 
   useEffect(() => {
     const saved = () => setLocal(bridge.snapshot());
-    const retry = () => { setBlocked(false); setAttempt(n => n + 1); saved(); };
+    const retry = () => {
+      if (!['live', 'connecting'].includes(connectionValue.current)) { setBlocked(false); setAttempt(n => n + 1); }
+      saved();
+    };
     window.addEventListener('wayfarer-state-saved', saved);
     window.addEventListener('wayfarer-sync-retry', retry);
     window.addEventListener('online', retry);

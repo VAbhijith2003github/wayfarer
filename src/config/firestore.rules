@@ -1,11 +1,31 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{userId}/{document=**} {
-      allow read, write: if request.auth != null
-        && request.auth.uid == 'qjQutrRoLteRGY1rnEyvhWUanap1'
+    function owner(userId) {
+      return request.auth != null
+        && request.auth.uid == 'AopDWCX9wmgDhTXfnJSCUUglvKy2'
         && request.auth.uid == userId;
     }
+    match /users/{userId} {
+      allow get: if owner(userId);
+      match /workspaceRecords/{id} {
+        allow get: if owner(userId);
+        allow list: if owner(userId) && request.query.limit != null && request.query.limit <= 1001;
+        allow create, update: if owner(userId)
+          && request.resource.data.modifiedAt == request.time
+          && request.resource.data.payload is string
+          && request.resource.data.payload.size() < 800000;
+      }
+      match /tasks/{id} {
+        allow get: if owner(userId);
+        allow list: if owner(userId) && request.query.limit != null && request.query.limit <= 100;
+        allow create, update: if owner(userId);
+      }
+      match /workspaceOperations/{id} { allow get, create: if owner(userId); }
+      match /taskSyncOperations/{id} { allow get, create: if owner(userId); }
+      match /liveTimerOperations/{id} { allow get, create: if owner(userId); }
+      match /liveTimer/{id} { allow get, create, update: if owner(userId) && id == 'current'; }
+    }
+    // No client access to auth handoffs, counters, or other users.
   }
 }

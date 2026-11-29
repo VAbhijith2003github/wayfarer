@@ -4,7 +4,8 @@ let cloudLiveBusy = false;
 let cloudLiveApplying = false;
 let cloudLiveReplayClick = false;
 let cloudLiveRequested = false;
-const cloudLiveEnabled = () => Boolean(window.wayfarerCloudAccount && state.cloudWorkspaceSync?.enabled && cloudAccountUser && !restoringBackup);
+const cloudLiveEnabled = () => Boolean(window.wayfarerCloudAccount && state.cloudWorkspaceSync?.enabled && cloudAccountUser &&
+  state.cloudWorkspaceSync.uid === cloudAccountUser.uid && !restoringBackup);
 
 async function receiveLiveTimer(snapshot, workspace, uid) {
   if (state !== workspace || cloudAccountUser?.uid !== uid || restoringBackup) return;

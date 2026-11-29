@@ -21,3 +21,7 @@ Hosted test mode registers **wayfarer-test://** with its test profile arguments.
 The custom browser handoff and Firebase profile lookup are tested with controlled responses. End-to-end Google authentication and the registered packaged-app return require a deployed backend and a live check. Public multi-user access, end-to-end encryption, and account deletion are not completed by this change.
 
 The Firebase browser API key/configuration is public application configuration. Access must be enforced by Firebase rules and backend identity checks. Never include an Admin SDK service-account key in the desktop app.
+
+## Traffic safeguards and new project
+
+See [the cloud safety audit](CLOUD_SAFETY_AUDIT_2026-11-29.md) for the traffic limits, verification results, new-project setup, and remaining limitations. These are preview safeguards, not a guarantee of unlimited free cloud usage.

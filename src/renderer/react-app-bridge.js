@@ -5,7 +5,7 @@
 if (window.wayfarerCloudAccount) {
   const bridge = {
     snapshot: () => ({ workspace: state, uid: cloudAccountUser?.uid ?? null,
-      enabled: Boolean(state.cloudWorkspaceSync?.enabled), restoring: restoringBackup,
+      enabled: Boolean(state.cloudWorkspaceSync?.enabled && state.cloudWorkspaceSync.uid === cloudAccountUser?.uid), restoring: restoringBackup,
       pending: Object.values(state.cloudWorkspaceSync?.pending ?? {}).map(r => r.operationId).sort().join(','),
       busy: cloudTaskSyncBusy || cloudAccountBusy, online: navigator.onLine,
       liveCommand: state.cloudWorkspaceSync?.liveCommand?.operationId ?? null,
@@ -19,7 +19,7 @@ if (window.wayfarerCloudAccount) {
       if (status === 'live') { cloudTaskSyncMessage = 'Live sync connected. Changes sync as you make them.'; cloudSyncRefresh(); }
     },
     apply: (records, workspace) => {
-      if (state !== workspace || restoringBackup || !state.cloudWorkspaceSync?.enabled) return;
+      if (state !== workspace || restoringBackup || !state.cloudWorkspaceSync?.enabled || state.cloudWorkspaceSync.uid !== cloudAccountUser?.uid) return records.map(record => record.id);
       if (cloudTaskSyncBusy) return records.map(record => record.id);
       captureWorkspaceSync(state, id);
       const deferred = records.filter(record => record.kind === 'task' && state.timer?.quest === record.key &&

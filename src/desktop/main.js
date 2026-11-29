@@ -43,8 +43,12 @@ if (!app.requestSingleInstanceLock()) {
     if (cloudTest) {
       const { createCloudAccount } = require('./cloud/cloud-account');
       const { createCloudSessionStore } = require('./cloud/cloud-session-store');
-      const account = createCloudAccount(require('../config/firebase-config.json'), 'qjQutrRoLteRGY1rnEyvhWUanap1', fetch, {
-        storage: createCloudSessionStore(app.getPath('userData'), require('electron').safeStorage)
+      const cloudConfig = require('../config/firebase-config.json');
+      const account = createCloudAccount(cloudConfig, cloudConfig.allowedUid || 'CLOUD_SETUP_REQUIRED', fetch, {
+        storage: createCloudSessionStore(app.getPath('userData'), require('electron').safeStorage),
+        safety: require('./cloud/cloud-safety').createCloudSafety({
+          directory: path.join(app.getPath('appData'), 'WayfarerCloudSafety'), projectId: cloudConfig.projectId
+        })
       });
       cloudAccount = account;
       const hostedAuthUrl = require('../config/firebase-config.json').hostedAuthUrl;
