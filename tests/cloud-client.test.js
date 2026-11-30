@@ -31,6 +31,42 @@ test('SDK handles hosted custom tokens; an unapproved account is signed out befo
   assert.equal((await forbidden.status()).user, null); assert.equal(bad.instance.reads, 0);
 });
 
+test('authorized accounts keep records and shared timers in their own UID paths', async () => {
+  const db = firebaseFixture(), config = { projectId: 'fixture', allowedUid: 'college', allowedUids: ['college', 'personal'] };
+  const a = db.client({ uid: 'college' }), b = db.client({ uid: 'personal' });
+  const college = createCloudClient(config, a.sdk, a.host), personal = createCloudClient(config, b.sdk, b.host);
+  await college.signInGoogle(); await personal.signInGoogle();
+  const received = []; personal.onChange(event => received.push(event));
+  await college.watch(); await personal.watch(); await settle();
+  const first = record('same-id'), second = structuredClone(first); second.operationId = crypto.randomUUID(); second.data.value.name = 'Personal record';
+  await college.uploadWorkspace([first]); await personal.uploadWorkspace([second]); await settle();
+  assert.equal(db.docs.get('users/college/workspaceRecords/' + first.id).payload, JSON.stringify({ id: first.id, kind: first.kind, key: first.key, data: first.data }));
+  assert.match(db.docs.get('users/personal/workspaceRecords/' + first.id).payload, /Personal record/);
+  assert.ok(!received.some(event => event.records?.some(value => value.data?.value?.name === 'same-id')));
+  const command = () => ({ action: 'start', operationId: crypto.randomUUID(), version: null, mode: 'rest', duration: 60000, issuedAt: Date.now() });
+  const timerA = await college.commandLiveTimer(command()), timerB = await personal.commandLiveTimer(command());
+  assert.notEqual(timerA.timer.id, timerB.timer.id);
+  assert.ok(db.docs.has('users/college/liveTimer/current')); assert.ok(db.docs.has('users/personal/liveTimer/current'));
+  await college.unwatch(); await personal.unwatch();
+});
+
+test('an in-flight upload cannot move into another account after authentication changes', async () => {
+  const fixture = firebaseFixture().client({ uid: 'college' });
+  let auth;
+  const initialize = fixture.sdk.initializeAuth;
+  fixture.sdk.initializeAuth = (...args) => (auth = initialize(...args));
+  const client = createCloudClient({ projectId: 'fixture', allowedUids: ['college', 'personal'] }, fixture.sdk, fixture.host);
+  await client.signInGoogle();
+  const cached = fixture.sdk.getDocFromCache;
+  fixture.sdk.getDocFromCache = async ref => {
+    const result = await cached(ref);
+    auth.currentUser = { uid: 'personal', email: 'personal@example.com' };
+    return result;
+  };
+  await assert.rejects(client.uploadWorkspace([record('college-draft')]), /account changed/);
+  assert.equal(fixture.instance.writes, 0);
+});
+
 test('password recovery validates locally and keeps unknown emails private', async () => {
   const db = firebaseFixture(), fixture = db.client(); let requests = 0;
   fixture.sdk.sendPasswordResetEmail = async () => { requests++; throw Object.assign(Error('unknown'), { code: 'auth/user-not-found' }); };

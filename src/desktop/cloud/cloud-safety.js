@@ -16,7 +16,8 @@ function createCloudSafety({ directory, projectId, now = Date.now, readLimit = 5
     try {
       if (file) {
         fs.mkdirSync(directory, { recursive: true });
-        // Fail closed if another instance owns the lock. No blocking retry loop.
+        // Synchronous callers fail closed. The IPC adapter may asynchronously
+        // wait for a short-lived lock without reserving twice or blocking UI.
         descriptor = fs.openSync(file + '.lock', 'wx');
       }
       let state = file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : memory;
@@ -32,6 +33,9 @@ function createCloudSafety({ directory, projectId, now = Date.now, readLimit = 5
       return result;
     } catch (error) {
       if (error.code === 'quota') throw error;
+      if (error.code === 'EEXIST' && descriptor === undefined) {
+        throw Object.assign(paused('Cloud sync is waiting for another profile to check its allowance.'), { retryableLock: true });
+      }
       throw paused('Cloud sync paused because its traffic allowance could not be safely checked.');
     } finally {
       if (temporary && fs.existsSync(temporary)) fs.unlinkSync(temporary);
@@ -57,4 +61,15 @@ function createCloudSafety({ directory, projectId, now = Date.now, readLimit = 5
     check() { return reserve(0, 0, false); }
   };
 }
-module.exports = { createCloudSafety, pacificDay };
+async function withCloudAllowance(safety, method, ...args) {
+  if (!['check', 'reserve', 'refund', 'quota'].includes(method)) throw Error('Invalid allowance operation.');
+  for (let attempt = 0; attempt < 8; attempt++) {
+    try { return safety[method](...args); }
+    catch (error) {
+      if (!error.retryableLock) throw error;
+      if (attempt === 7) throw Object.assign(Error('Cloud sync is busy checking its allowance. Try again shortly. Your changes remain saved locally.'), { code: 'connection' });
+      await new Promise(resolve => setTimeout(resolve, (attempt + 1) * 10 + Math.floor(Math.random() * 15)));
+    }
+  }
+}
+module.exports = { createCloudSafety, pacificDay, withCloudAllowance };

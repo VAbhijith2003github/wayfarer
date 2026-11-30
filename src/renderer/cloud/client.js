@@ -40,31 +40,38 @@ function createCloudClient(config, sdk, host, { now = Date.now, random = () => c
   })]);
   ready.catch(() => {});
   const emit = event => { for (const listener of listeners) listener({ uid: auth.currentUser?.uid, ...event }); };
-  const user = () => auth.currentUser?.uid === config.allowedUid ? { uid: auth.currentUser.uid, email: auth.currentUser.email ?? '' } : null;
-  const ref = (...parts) => sdk.doc(db, 'users', config.allowedUid, ...parts);
-  const collection = () => sdk.collection(db, 'users', config.allowedUid, 'workspaceRecords');
+  const allowedUids = new Set(config.allowedUids ?? [config.allowedUid]);
+  const user = () => allowedUids.has(auth.currentUser?.uid) ? { uid: auth.currentUser.uid, email: auth.currentUser.email ?? '' } : null;
+  const assertScope = uid => { if (!uid || user()?.uid !== uid) throw Error('The signed-in account changed. Retry in the correct workspace.'); };
+  const ref = (uid, ...parts) => { assertScope(uid); return sdk.doc(db, 'users', uid, ...parts); };
+  const collection = uid => { assertScope(uid); return sdk.collection(db, 'users', uid, 'workspaceRecords'); };
   const reserve = (reads = 0, writes = 0) => host.allowance('reserve', reads, writes);
   function unwatch() { generation++; subscriptions.splice(0).forEach(stop => stop()); watchOwner = null; timer = null; }
   sdk.onAuthStateChanged(auth, () => {
+    if (watchOwner && watchOwner !== auth.currentUser?.uid) { unwatch(); sdk.disableNetwork(db).catch(() => {}); }
     if (!signingIn || !auth.currentUser) emit({ kind: 'account', user: user() });
   });
-  async function failure(error, failedRecords = []) {
+  async function failure(error, failedRecords = [], uid = user()?.uid) {
+    if (uid && user()?.uid !== uid) return;
     const exhausted = ['resource-exhausted', 'firestore/resource-exhausted'].includes(error.code);
     const quota = error.code === 'quota' || exhausted;
     if (exhausted) await host.allowance('quota').catch(() => {});
+    if (uid && user()?.uid !== uid) return;
     await sdk.disableNetwork(db);
-    emit({ kind: 'error', code: quota ? 'quota' : 'connection', failedRecords,
+    if (uid && user()?.uid !== uid) return;
+    emit({ uid, kind: 'error', code: quota ? 'quota' : 'connection', failedRecords,
       error: exhausted ? 'Cloud quota reached. Your work stays saved locally. Try again after the Pacific day resets.' : readableError(error).message });
   }
   async function signedIn() {
     await ready;
-    if (!user()) throw Error('Sign in to the configured test account before syncing.');
+    if (!user()) throw Error('Sign in to an authorized account before syncing.');
+    return user().uid;
   }
   async function signIn(action) {
     if (signingIn) throw Error('Sign-in is already in progress.');
     const attempt = ++authRevision; signingIn = true;
     try {
-      await ready; await action();
+      await ready; unwatch(); await sdk.disableNetwork(db); await action();
       if (attempt !== authRevision) { await sdk.signOut(auth); throw Error('Sign-in canceled.'); }
       if (!user()) { await sdk.signOut(auth); throw Error('This preview is restricted to the configured test account.'); }
       emit({ kind: 'account', user: user() });
@@ -90,10 +97,10 @@ function createCloudClient(config, sdk, host, { now = Date.now, random = () => c
       catch (error) { if (error.code !== 'auth/user-not-found') throw readableError(error); }
       return { sent: true };
     },
-    async checkAccess() { await signedIn(); await reserve(1); await sdk.enableNetwork(db); await sdk.getDocFromServer(ref()); return { connected: true }; },
+    async checkAccess() { const uid = await signedIn(); await reserve(1); await sdk.enableNetwork(db); await sdk.getDocFromServer(ref(uid)); return { connected: true }; },
     onChange(callback) { listeners.add(callback); return () => listeners.delete(callback); },
     async watch({ cacheOnly = false } = {}) {
-      await signedIn();
+      const uid = await signedIn();
       if (watchOwner === auth.currentUser.uid) return { connected: true };
       if (!cacheOnly) await host.allowance('check');
       unwatch(); watchOwner = auth.currentUser.uid;
@@ -108,8 +115,8 @@ function createCloudClient(config, sdk, host, { now = Date.now, random = () => c
       }
       if (current !== generation) return { connected: false };
       let firstServer = true, firstTimerServer = true, chain = Promise.resolve();
-      const fail = error => { if (current === generation) { unwatch(); failure(error).catch(() => {}); } };
-      subscriptions.push(sdk.onSnapshot(sdk.query(collection(), sdk.limit(maximum + 1)), { includeMetadataChanges: true }, snapshot => {
+      const fail = error => { if (current === generation) { unwatch(); failure(error, [], uid).catch(() => {}); } };
+      subscriptions.push(sdk.onSnapshot(sdk.query(collection(uid), sdk.limit(maximum + 1)), { includeMetadataChanges: true }, snapshot => {
         chain = chain.then(async () => {
           if (current !== generation) return;
           if (snapshot.size > maximum) throw Object.assign(Error('Cloud sync paused: this workspace is larger than the test build supports. Your local saves are available.'), { code: 'capacity' });
@@ -122,29 +129,29 @@ function createCloudClient(config, sdk, host, { now = Date.now, random = () => c
             if (!validWorkspaceRecord(record) || record.id !== change.doc.id) throw Error('Invalid cloud record.');
             return record;
           });
-          if (current === generation) emit({ kind: 'workspace', records, fromCache: snapshot.metadata.fromCache, pending: snapshot.metadata.hasPendingWrites });
+          if (current === generation) emit({ uid, kind: 'workspace', records, fromCache: snapshot.metadata.fromCache, pending: snapshot.metadata.hasPendingWrites });
         }).catch(fail);
       }, fail));
-      subscriptions.push(sdk.onSnapshot(ref('liveTimer', 'current'), { includeMetadataChanges: true }, snapshot => {
+      subscriptions.push(sdk.onSnapshot(ref(uid, 'liveTimer', 'current'), { includeMetadataChanges: true }, snapshot => {
         chain = chain.then(async () => {
           if (current !== generation) return;
           if (!cacheOnly && !snapshot.metadata.fromCache && !firstTimerServer) await reserve(1);
           if (!snapshot.metadata.fromCache) firstTimerServer = false;
           timer = readTimer(snapshot);
-          if (current === generation) emit({ kind: 'timer', fromCache: snapshot.metadata.fromCache });
+          if (current === generation) emit({ uid, kind: 'timer', fromCache: snapshot.metadata.fromCache });
         }).catch(fail);
       }, fail));
       return { connected: true };
     },
     async unwatch() { unwatch(); await sdk.disableNetwork(db); return { connected: false }; },
     async uploadWorkspace(records) {
-      await signedIn();
+      const uid = await signedIn();
       if (!Array.isArray(records) || records.length > 20 || records.some(record => !validWorkspaceRecord(record) || typeof record.operationId !== 'string' || !/^[A-Za-z0-9_-]{1,180}$/.test(record.operationId))) throw Error('Invalid workspace changes.');
       const changed = [];
       for (const record of records) {
         // A crash may leave the file dirty after IndexedDB already accepted it.
         // Reconcile that handoff before the startup listener enables networking.
-        const cached = await sdk.getDocFromCache(ref('workspaceRecords', record.id)).catch(error => {
+        const cached = await sdk.getDocFromCache(ref(uid, 'workspaceRecords', record.id)).catch(error => {
           if (error.code === 'unavailable') return null; throw error;
         });
         if (cached?.exists() && cached.data().operationId === record.operationId &&
@@ -156,23 +163,23 @@ function createCloudClient(config, sdk, host, { now = Date.now, random = () => c
       const batch = sdk.writeBatch(db);
       for (const record of changed) {
         const { id, kind, key, data } = record;
-        batch.set(ref('workspaceRecords', id), { payload: JSON.stringify({ id, kind, key, data }), operationId: record.operationId, modifiedAt: sdk.serverTimestamp() });
+        batch.set(ref(uid, 'workspaceRecords', id), { payload: JSON.stringify({ id, kind, key, data }), operationId: record.operationId, modifiedAt: sdk.serverTimestamp() });
       }
       // commit() resolves on server acknowledgement, not local persistence.
       // Observe the SDK's local cache before clearing the application's dirty
       // records. IndexedDB then owns delivery, including after process restart.
       const committed = batch.commit();
-      committed.catch(error => failure(error, changed)).catch(() => {});
+      committed.catch(error => failure(error, changed, uid)).catch(() => {});
       for (const record of changed) {
-        const saved = await sdk.getDocFromCache(ref('workspaceRecords', record.id));
+        const saved = await sdk.getDocFromCache(ref(uid, 'workspaceRecords', record.id));
         const expected = JSON.stringify({ id: record.id, kind: record.kind, key: record.key, data: record.data });
         if (!saved.exists() || saved.data().payload !== expected) throw Error('Could not cache these changes locally.');
       }
       return { uploaded: records.map(record => record.operationId), queued: true };
     },
-    async getLiveTimer() { await signedIn(); if (timer) return timer; await reserve(1); timer = readTimer(await sdk.getDoc(ref('liveTimer', 'current'))); return timer; },
+    async getLiveTimer() { const uid = await signedIn(); if (timer) return timer; await reserve(1); const value = readTimer(await sdk.getDoc(ref(uid, 'liveTimer', 'current'))); assertScope(uid); timer = value; return timer; },
     async commandLiveTimer(command) {
-      await signedIn();
+      const uid = await signedIn();
       if (!command || typeof command.operationId !== 'string' || !/^[A-Za-z0-9_-]{1,180}$/.test(command.operationId) || !['start', 'pause', 'resume', 'end', 'expire', 'sleep'].includes(command.action) ||
           !Number.isFinite(command.issuedAt) || command.version !== null && (typeof command.version !== 'string' || command.version.length > 100)) throw Error('Invalid shared timer action.');
       await host.allowance('check');
@@ -186,8 +193,8 @@ function createCloudClient(config, sdk, host, { now = Date.now, random = () => c
       }
       return sdk.runTransaction(db, async transaction => {
         await reserve(2);
-        const marker = ref('liveTimerOperations', command.operationId);
-        const prior = await transaction.get(marker), current = readTimer(await transaction.get(ref('liveTimer', 'current')));
+        const marker = ref(uid, 'liveTimerOperations', command.operationId);
+        const prior = await transaction.get(marker), current = readTimer(await transaction.get(ref(uid, 'liveTimer', 'current')));
         if (prior.exists()) {
           if (prior.data().command !== JSON.stringify(command)) throw Error('This timer action does not match its saved request.');
           return { ...current, replayed: true };
@@ -210,15 +217,15 @@ function createCloudClient(config, sdk, host, { now = Date.now, random = () => c
         const value = { timer: next.timer, lastSegment: next.lastSegment, ended: next.ended }, version = random();
         const segment = value.lastSegment && JSON.stringify(value.lastSegment) !== JSON.stringify(current.lastSegment);
         await reserve(0, segment ? 3 : 2);
-        transaction.set(ref('liveTimer', 'current'), { payload: JSON.stringify(value), version });
+        transaction.set(ref(uid, 'liveTimer', 'current'), { payload: JSON.stringify(value), version });
         if (segment) {
           const key = sharedSessionKey(value.lastSegment), record = { id: workspaceKey('session', key), kind: 'session', key, data: { value: value.lastSegment } };
           if (!validWorkspaceRecord(record)) throw Error('Invalid focus interval.');
-          transaction.set(ref('workspaceRecords', record.id), { payload: JSON.stringify(record), modifiedAt: sdk.serverTimestamp() });
+          transaction.set(ref(uid, 'workspaceRecords', record.id), { payload: JSON.stringify(record), modifiedAt: sdk.serverTimestamp() });
         }
         transaction.set(marker, { command: JSON.stringify(command) });
         return { ...value, version };
-      }, { maxAttempts: 3 }).then(value => { timer = value; return value; }).catch(error => { throw readableError(error); });
+      }, { maxAttempts: 3 }).then(value => { assertScope(uid); timer = value; return value; }).catch(error => { throw readableError(error); });
     }
   };
 }

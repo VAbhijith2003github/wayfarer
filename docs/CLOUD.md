@@ -78,9 +78,10 @@ On 29 November 2026, the native restart check passed on Electron 45.5.0. A separ
 live two-process check also verified that the SDK automatically delivered the
 queued write after reconnecting and a second already-running client received it
 without refreshing. That check tombstoned its own synthetic project afterward;
-it did not access or change the installed app's personal save. Shared timer race,
-replay, expiry and sleep-correction behavior is covered by SDK transaction doubles
-and the existing domain suite; no personal focus session was controlled in testing.
+it did not access or change the installed app's personal save. The [30 November validation report](CLOUD_VALIDATION_2026-11-30.md) records live
+concurrent-edit, offline-conflict, deletion and shared-timer checks. Expiry and
+sleep corrections remain covered by SDK transaction doubles and the domain suite;
+no personal focus session was controlled in testing.
 
 The regular suite covers the React bridge, default-value protection on a new
 device, offline staging, cached reads, account restriction, rejected writes,
@@ -101,8 +102,8 @@ exhaust its quota. Persisted cache improves reuse but does not make reads free.
 Google sign-in still opens `https://wayfarer-website.vercel.app` in the system
 browser. The backend verifies its one-time PKCE handoff and supplies a custom token;
 the desktop client SDK signs in with that token. There is no localhost fallback.
-The new project's service-account credential must still be configured in Vercel
-before the browser handoff can work; email/password client sign-in was verified.
+The live hosted handoff was verified with the college preview account on
+30 November 2026. The backend returned a custom token for that same account.
 
 Public multi-user access, end-to-end encryption and account deletion are separate
 product work. Published preview rules already permit these SDK writes; there is

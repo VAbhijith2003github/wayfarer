@@ -171,7 +171,9 @@ test('React floating timer retains pause, resume, start-break and dismiss action
   });
   t.after(() => dom.window.close());
   await new Promise(resolve => dom.window.addEventListener('load', resolve, { once: true }));
-  await new Promise(resolve => setTimeout(resolve, 25));
+  const subscriptionDeadline = Date.now() + 1500;
+  while (typeof receive !== 'function' && Date.now() < subscriptionDeadline) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(typeof receive, 'function', 'timer effect subscribed');
   const timer = { started: null, created: 123, duration: 300000, remaining: 125000, mode: 'focus', theme: 'studio-black', font: 'inter' };
   receive(timer); await new Promise(resolve => setTimeout(resolve, 10));
   assert.equal(dom.window.document.querySelector('#remaining').textContent, '02:05');
@@ -413,4 +415,20 @@ test('cloud account card distinguishes local, offline, pending and confirmed syn
     assert.equal(app.document.querySelector('#cloud-account-status').hidden, true);
   }
   assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('signing into another account never uploads a workspace bound to the previous UID', async t => {
+  const seed = initialState();
+  seed.quests.push({ id: 'college-task', title: 'College-only draft', target: 25, focus: 0, completed: null });
+  seed.cloudWorkspaceSync = { uid: 'college', enabled: true, acknowledged: {}, pending: {} };
+  let uploads = 0;
+  const cloud = { device: 'A', status: async () => ({ user: { uid: 'personal', email: 'personal@example.com' } }),
+    onChange: () => () => {}, unwatch: async () => ({}), uploadWorkspace: async () => { uploads++; return { uploaded: [] }; } };
+  const app = await openWorkspace(seed, cloud); t.after(() => app.dom.window.close());
+  await app.window.wayfarerWorkspace.runTaskSync();
+  assert.equal(uploads, 0);
+  assert.equal(app.saved().cloudWorkspaceSync.uid, 'college');
+  assert.equal(app.document.querySelector('[data-cloud-task="sync"]'), null);
+  assert.match(app.document.querySelector('#cloud-task-sync-status').textContent, /another account/);
+  assert.equal(app.saved().quests[0].title, 'College-only draft');
 });

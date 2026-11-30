@@ -44,7 +44,8 @@ if (!app.requestSingleInstanceLock()) {
       const storage = require('./cloud/cloud-session-store').createCloudSessionStore(app.getPath('userData'), require('electron').safeStorage,
         'firebase-' + cloudConfig.projectId + '.bin');
       const credentials = storage.load() ?? {};
-      const safety = require('./cloud/cloud-safety').createCloudSafety({
+      const { createCloudSafety, withCloudAllowance } = require('./cloud/cloud-safety');
+      const safety = createCloudSafety({
         directory: path.join(app.getPath('appData'), 'WayfarerCloudSafety'), projectId: cloudConfig.projectId
       });
       let googleAbort;
@@ -78,7 +79,7 @@ if (!app.requestSingleInstanceLock()) {
               } else throw Error('Invalid credential operation.');
             }
           } else if (method === 'allowance' && ['check', 'reserve', 'refund', 'quota'].includes(args[0])) {
-            const [action, ...values] = args; value = safety[action](...values);
+            const [action, ...values] = args; value = await withCloudAllowance(safety, action, ...values);
           } else throw Error('Unknown cloud operation.');
           return { value };
         } catch (error) { return { error: error.message, code: error.code === 'quota' ? 'quota' : 'connection' }; }

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createCloudSafety, pacificDay } = require('../src/desktop/cloud/cloud-safety');
+const { createCloudSafety, pacificDay, withCloudAllowance } = require('../src/desktop/cloud/cloud-safety');
 
 test('profiles and reopened processes share one project allowance, isolated from another project', t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'wayfarer-allowance-'));
@@ -46,4 +46,31 @@ test('unreadable or locked allowance fails closed instead of issuing cloud reque
   const file = path.join(directory, fs.readdirSync(directory).find(file => file.endsWith('.json')));
   fs.writeFileSync(file, '{broken'); assert.throws(() => safety.check(), { code: 'quota' });
   fs.writeFileSync(file + '.lock', 'busy'); assert.throws(() => safety.check(), { code: 'quota' });
+});
+
+test('short profile lock contention waits without losing or duplicating a reservation', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'wayfarer-contention-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const safety = createCloudSafety({ directory, projectId: 'fixture' });
+  safety.reserve(1);
+  const file = path.join(directory, fs.readdirSync(directory).find(file => file.endsWith('.json')));
+  fs.writeFileSync(file + '.lock', 'busy');
+  const release = setTimeout(() => fs.unlinkSync(file + '.lock'), 35);
+  t.after(() => clearTimeout(release));
+  assert.equal((await withCloudAllowance(safety, 'reserve', 1, 1)).reads, 2);
+  assert.equal(safety.check().writes, 1);
+});
+
+test('a stuck lock remains closed and genuine quota errors are never retried', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'wayfarer-stuck-lock-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const safety = createCloudSafety({ directory, projectId: 'fixture' });
+  safety.reserve(1);
+  const file = path.join(directory, fs.readdirSync(directory).find(file => file.endsWith('.json')));
+  fs.writeFileSync(file + '.lock', 'busy');
+  await assert.rejects(withCloudAllowance(safety, 'reserve', 2), { code: 'connection' });
+  fs.unlinkSync(file + '.lock'); assert.equal(safety.check().reads, 1);
+  let calls = 0;
+  await assert.rejects(withCloudAllowance({ reserve() { calls++; throw Object.assign(Error('quota'), { code: 'quota' }); } }, 'reserve'), { code: 'quota' });
+  assert.equal(calls, 1);
 });
