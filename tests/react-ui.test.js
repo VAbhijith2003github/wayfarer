@@ -302,6 +302,28 @@ test('startup reconciles the local dirty file before opening the live query', as
   assert.deepEqual(app.errors.map(error => error.message), []);
 });
 
+test('habit view switches keep the React content mounted and checkmarks editable', async t => {
+  const seed = initialState(), date = require('../src/domain/game').dateKey(Date.now());
+  const month = date.slice(0, 7);
+  seed.habitMonths[month] = [{ id: 'habit-switch', name: 'Read daily', checked: {} }];
+  const app = await openWorkspace(seed); t.after(() => app.dom.window.close());
+  app.document.querySelector('[data-page="habits"]').click();
+  await new Promise(resolve => setTimeout(resolve, 15));
+  for (const view of ['table', 'heatmap', 'table', 'heatmap', 'table']) {
+    app.document.querySelector(`[data-habit-action="${view}"]`).click();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    const body = app.document.querySelector('.habit-view-body');
+    assert.ok(body, view + ' content stays mounted after the animation');
+    assert.notEqual(body.getAttribute('aria-hidden'), 'true');
+    assert.notEqual(body.inert, true);
+    assert.ok(body.querySelector('[data-habit-check="habit-switch"]'));
+    assert.equal(Boolean(body.querySelector('.habits-table')), view === 'table');
+  }
+  app.document.querySelector(`[data-habit-check="habit-switch"][data-day="${date}"]`).click();
+  assert.equal(app.saved().habitMonths[month][0].checked[date], true);
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
 test('populated React screens render task text, habits and project charts without serialized elements', async t => {
   const seed = initialState();
   const now = Date.now(), date = require('../src/domain/game').dateKey(now);

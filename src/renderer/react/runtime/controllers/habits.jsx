@@ -156,9 +156,6 @@ export function installHabits(ctx) {
     if (action === "heatmap" || action === "table") {
       const current = ctx.state.settings.habitView ?? "heatmap";
       if (action === current) return;
-      const outgoing = ctx.boardView.querySelector(
-        ".habit-view-body:not(.task-view-outgoing)",
-      );
       ctx.state.settings.habitView = action;
       ctx.save();
       ctx.render();
@@ -166,7 +163,6 @@ export function installHabits(ctx) {
         preventScroll: true,
       });
       ctx.swipeViews(
-        outgoing,
         ctx.boardView.querySelector(".habit-view-window"),
         action === "table" ? 1 : -1,
       );

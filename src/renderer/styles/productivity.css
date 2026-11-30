@@ -320,9 +320,6 @@ dialog[open] { animation: workspace-arrive 160ms var(--ease); }
   }
 }
 
-.task-view-swiping { position: relative; overflow: clip; }
-.task-view-outgoing { position: absolute; inset: 0 0 auto; pointer-events: none; }
-
 .date-field { display: inline-flex; align-items: stretch; gap: 4px; min-width: 0; }
 .date-field input { min-width: 0; flex: 1; }
 .date-field input::-webkit-calendar-picker-indicator { display: none; }

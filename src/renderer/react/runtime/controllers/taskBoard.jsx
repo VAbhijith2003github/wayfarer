@@ -221,9 +221,6 @@ export function installTaskBoard(ctx) {
       ctx.finishCardDrag();
       const views = Object.keys(ctx.questViews);
       const direction = Math.sign(views.indexOf(next) - views.indexOf(current));
-      const outgoing = ctx.boardView.querySelector(
-        ".task-view-window > .task-view-body:not(.task-view-outgoing)",
-      );
       ctx.state.settings.questView = next;
       ctx.save();
       ctx.render();
@@ -231,7 +228,7 @@ export function installTaskBoard(ctx) {
         preventScroll: true,
       });
       const viewport = ctx.boardView.querySelector(".task-view-window");
-      ctx.swipeViews(outgoing, viewport, direction);
+      ctx.swipeViews(viewport, direction);
       return;
     }
     if (event.target.closest("[data-qv-clear]")) {

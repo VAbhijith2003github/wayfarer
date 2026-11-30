@@ -1039,47 +1039,30 @@ export function installWorkspaceController(ctx) {
   });
   ctx.events.on("input", ctx.updateTaskTimePreview);
   ctx.events.on("change", ctx.updateTaskTimePreview);
-  function swipeViews(outgoing, viewport, direction) {
-    if (!outgoing || !viewport || ctx.reduceMotion.matches) return;
+  function swipeViews(viewport, direction) {
+    if (!viewport || ctx.reduceMotion.matches) return;
     const incoming = viewport.firstElementChild;
-    outgoing.inert = true;
-    outgoing.setAttribute("aria-hidden", "true");
-    outgoing
-      .querySelectorAll("[id]")
-      .forEach((element) => element.removeAttribute("id"));
-    outgoing.classList.add("task-view-outgoing");
-    viewport.classList.add("task-view-swiping");
-    viewport.prepend(outgoing);
+    if (!incoming) return;
+    // React may reuse the same body across views. Animate it in place; moving
+    // or removing an "outgoing" DOM node would remove React's current content.
+    incoming.getAnimations().forEach((animation) => animation.cancel());
     const timing = {
       duration: 320,
       easing: "cubic-bezier(.25,.7,.25,1)",
     };
-    const exit = outgoing.animate(
+    incoming.animate(
       [
         {
-          transform: "translateX(0)",
-        },
-        {
-          transform: `translateX(${-direction * 100}%)`,
-        },
-      ],
-      timing,
-    );
-    const enter = incoming.animate(
-      [
-        {
-          transform: `translateX(${direction * 100}%)`,
+          transform: `translateX(${direction * 24}px)`,
+          opacity: 0,
         },
         {
           transform: "translateX(0)",
+          opacity: 1,
         },
       ],
       timing,
-    );
-    Promise.allSettled([exit.finished, enter.finished]).then(() => {
-      outgoing.remove();
-      viewport.classList.remove("task-view-swiping");
-    });
+    ).finished.catch(() => {});
   }
   function animateLayoutResize(element, from) {
     if (!element || !from || ctx.reduceMotion.matches) return;
