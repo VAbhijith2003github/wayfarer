@@ -14,7 +14,7 @@ const cloudTestDevice = app.commandLine.getSwitchValue('wayfarer-cloud-device') 
 const workspacePath = app.getPath('userData');
 app.setName('Wayfarer');
 app.setPath('userData', workspacePath);
-const notificationAppId = customProfile ? 'Wayfarer.Desktop.Test' : 'Wayfarer.Desktop';
+const notificationAppId = customProfile ? 'Wayfarer.Desktop.Test' : 'Wayfarer.Personal';
 const notificationActivator = process.platform === 'win32' && typeof app.setToastActivatorCLSID === 'function'
   ? (customProfile ? '{A8B7C949-AD10-4BA8-97DF-2C7B8B21B10C}' : '{F747D5D8-7DA2-45B2-A0F1-F4C705B7529A}') : null;
 if (process.platform === 'win32') {

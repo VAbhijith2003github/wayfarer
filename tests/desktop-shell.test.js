@@ -9,13 +9,13 @@ const { EventEmitter } = require('node:events');
 
 // Exercise actual main-process handlers without a Windows desktop, real tray,
 // notifications, shortcuts or user profile. This is not live OS delivery proof.
-async function openDesktop(t) {
+async function openDesktop(t, { customProfile = true } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'wayfarer-shell-'));
   const windows = [], notifications = [], trays = [], handlers = new Map(), intervals = [];
   const ipcMain = new EventEmitter(); ipcMain.handle = (name, handler) => handlers.set(name, handler);
   const app = new EventEmitter();
   Object.assign(app, {
-    commandLine: { getSwitchValue: name => name === 'user-data-dir' ? directory : '', hasSwitch: () => false },
+    commandLine: { getSwitchValue: name => name === 'user-data-dir' && customProfile ? directory : '', hasSwitch: () => false },
     getPath: name => path.join(directory, name), setPath() {}, setName() {}, getAppPath: () => directory,
     setAppUserModelId(value) { this.appId = value; }, setToastActivatorCLSID() {},
     requestSingleInstanceLock: () => true, whenReady: () => Promise.resolve(),
@@ -84,6 +84,11 @@ test('desktop window controls minimize, toggle maximization and hide to tray wit
   assert.ok(main.webContents.sent.some(([name]) => name === 'notifications:open-overview'));
   tray.menu.find(item => item.label === 'Notifications').click();
   assert.ok(main.webContents.sent.some(([name]) => name === 'notifications:open-centre'));
+});
+
+test('installed build preserves the personal app identity across upgrades', async t => {
+  const desktop = await openDesktop(t, { customProfile: false });
+  assert.equal(desktop.app.appId, 'Wayfarer.Personal');
 });
 
 test('minimized alarms expose a popup and Stop Alarm through popup, tray and notification', async t => {
