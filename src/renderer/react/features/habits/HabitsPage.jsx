@@ -42,6 +42,15 @@ export function HabitsPage(props) {
           <div>
             <span className={"eyebrow"}>{"Monthly habits"}</span>
             <h2>{info.title}</h2>
+            <span className="habit-today-indicator">
+              <span aria-hidden="true" className="habit-today-dot" />
+              {"Today · "}
+              <time dateTime={today}>
+                {new Date(today + "T12:00:00").toLocaleDateString(undefined, {
+                  weekday: "short", day: "numeric", month: "short",
+                })}
+              </time>
+            </span>
             {"\n          "}
             <p id={"habit-month-summary"} className={"muted small"}>
               {habits.length}
@@ -285,6 +294,7 @@ export function HabitsPage(props) {
                                                 : "")
                                             }
                                             title={label}
+                                            aria-current={date === today ? "date" : undefined}
                                           >
                                             {"\n                "}
                                             <CheckboxField

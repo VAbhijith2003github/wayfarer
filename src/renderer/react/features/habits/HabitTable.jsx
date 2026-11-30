@@ -46,8 +46,13 @@ export function HabitTable(props) {
                       <th
                         scope={"col"}
                         className={date === today ? "habit-today" : ""}
+                        aria-current={date === today ? "date" : undefined}
+                        aria-label={ctx.dayLabel(date) + (date === today ? ", today" : "")}
                       >
-                        {Number(date.slice(-2))}
+                        <span className="habit-date-number">{Number(date.slice(-2))}</span>
+                        <small className="habit-weekday">
+                          {new Date(date + "T12:00:00").toLocaleDateString(undefined, { weekday: "short" })}
+                        </small>
                       </th>
                     </>
                   }

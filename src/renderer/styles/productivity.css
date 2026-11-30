@@ -28,6 +28,12 @@ h2 {font-weight:600;letter-spacing:-.35px;}
 .project-tasks .quest > .row { flex-wrap: wrap; }
 
 .habit-heatmaps { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,320px),1fr)); gap: 14px; padding: 0 20px 20px; }
+.habit-today-indicator { display: inline-flex; align-items: center; gap: 5px; margin: 2px 0 5px; color: var(--ink); font-size: 11px; font-weight: 550; }
+.habit-today-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: 2px; }
+.habits-table .habit-date-number { display: inline-grid; place-items: center; min-width: 23px; height: 23px; border-radius: 7px; font-variant-numeric: tabular-nums; }
+.habits-table thead .habit-today .habit-date-number { background: var(--accent); color: var(--panel); font-weight: 700; }
+.habits-table thead .habit-weekday { font-size: 9px; opacity: 1; margin-top: 3px; }
+.habits-table .habit-today { box-shadow: inset 1px 0 color-mix(in srgb,var(--accent) 30%,transparent), inset -1px 0 color-mix(in srgb,var(--accent) 30%,transparent); }
 .habit-heatmap-card { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
 .habit-heatmap-card > .row { flex-wrap: wrap; gap: 8px; }
 .habit-heatmap-card h3 { margin: 0; overflow-wrap: anywhere; }
