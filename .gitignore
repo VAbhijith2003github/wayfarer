@@ -10,3 +10,4 @@ Backups/
 dist/
 release/
 work/
+.validation/

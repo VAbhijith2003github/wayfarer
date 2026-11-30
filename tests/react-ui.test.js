@@ -60,6 +60,77 @@ test('React preserves every workspace route, desktop shell, and safe dialog defa
   assert.deepEqual(app.errors.map(error => error.message), []);
 });
 
+test('all theme and font choices persist through settings navigation', async t => {
+  const app = await openWorkspace(); t.after(() => app.dom.window.close());
+  const { document, window } = app;
+  document.querySelector('[data-page="settings"]').click();
+  await new Promise(resolve => setTimeout(resolve, 15));
+  const themes = [...document.querySelectorAll('[data-action="theme"]')].map(button => button.dataset.id);
+  assert.equal(themes.length, 10);
+  for (const theme of themes) {
+    document.querySelector(`[data-action="theme"][data-id="${theme}"]`).click();
+    assert.equal(document.documentElement.dataset.theme, theme);
+    assert.equal(document.querySelector(`[data-action="theme"][data-id="${theme}"]`).getAttribute('aria-pressed'), 'true');
+    assert.equal(app.saved().settings.theme, theme);
+  }
+  const fonts = [...document.querySelector('#interface-font').options].map(option => option.value);
+  assert.equal(fonts.length, 9);
+  for (const font of fonts) {
+    const input = document.querySelector('#interface-font');
+    input.value = font; input.dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.equal(document.documentElement.dataset.font, font);
+    assert.equal(app.saved().settings.font, font);
+  }
+  window.wayfarerWorkspace.render();
+  assert.equal(document.querySelector('#interface-font').value, fonts.at(-1));
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('all full-screen styles open without an active timer and retain working close controls', async t => {
+  const app = await openWorkspace(); t.after(() => app.dom.window.close());
+  const { document, window } = app;
+  let fullscreen = null;
+  Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => fullscreen });
+  window.HTMLElement.prototype.requestFullscreen = async function () { fullscreen = this; document.dispatchEvent(new window.Event('fullscreenchange')); };
+  document.exitFullscreen = async () => { fullscreen = null; document.dispatchEvent(new window.Event('fullscreenchange')); };
+  for (const mode of ['workspace', 'background', 'dial', 'flip']) {
+    window.wayfarerWorkspace.state.settings.fullscreenTheme = mode;
+    document.querySelector('[data-action="fullscreen-focus"]').click();
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(fullscreen?.id, 'focus-fullscreen', mode);
+    assert.equal(document.querySelector('#focus-fullscreen').dataset.modeTheme, mode);
+    assert.match(document.querySelector('#fullscreen-clock').textContent, /^\d+:\d{2}$/);
+    assert.equal(document.activeElement.id, 'fullscreen-close');
+    if (mode === 'flip') assert.ok(document.querySelectorAll('.fullscreen-flap').length >= 4);
+    document.querySelector('#fullscreen-close').click();
+    assert.equal(fullscreen, null);
+  }
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('date-picker Escape restores focus and report arrows move a single selected day', async t => {
+  const app = await openWorkspace(); t.after(() => app.dom.window.close());
+  const { document, window } = app;
+  document.querySelector('[data-action="new"]').click();
+  const trigger = document.querySelector('#form .date-field-trigger');
+  trigger.click();
+  const picker = document.querySelector('.wayfarer-date-picker');
+  assert.equal(picker.dataset.open, 'true');
+  picker.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  assert.equal(picker.dataset.open, 'false'); assert.equal(document.activeElement, trigger);
+  document.querySelector('[data-action="dismiss"]').click();
+  document.querySelector('[data-page="history"]').click();
+  await new Promise(resolve => setTimeout(resolve, 15));
+  const panel = document.querySelector('.report-chart-scroll');
+  Object.defineProperty(panel, 'clientWidth', { value: 700 });
+  panel.dispatchEvent(new window.Event('scroll')); panel.focus();
+  panel.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+  assert.equal(panel.querySelector('.report-bucket-active').dataset.index, '1');
+  panel.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
+  assert.equal(panel.querySelector('.report-bucket-active').dataset.index, '0');
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
 test('React sync subscribes once, uploads local changes and applies remote changes without polling', async t => {
   const seed = initialState();
   seed.cloudWorkspaceSync = { uid: 'test-user', enabled: true, legacyImported: true, acknowledged: {}, pending: {} };

@@ -1248,11 +1248,12 @@ export function installWorkspaceController(ctx) {
       if (background) image.src = background;
       else image.removeAttribute("src");
       const timer = ctx.state.timer;
+      const remaining = timer
+        ? timer.remaining - ctx.elapsed(timer, now)
+        : ctx.state.settings.focus * ctx.MINUTE;
       ctx.drawFullscreenClock(
         ctx.$("#clock").textContent,
-        timer
-          ? timer.remaining - ctx.elapsed(timer, now)
-          : ctx.state.settings.focus * ctx.MINUTE,
+        remaining,
         timer?.duration ?? remaining,
       );
       ctx.updateAudioStatus();
