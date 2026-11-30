@@ -801,17 +801,28 @@ export function installWorkspaceController(ctx) {
   const historyBatchSize = 5;
   const historyWindowSize = 20;
   const historySources = new Map();
+  const historyWindows = new WeakMap();
   function renderHistoryRows(panel, scrollTop = panel.scrollTop) {
-    const { entries, renderEntry, rowHeight } = ctx.historySources.get(
+    const source = ctx.historySources.get(
       panel.dataset.historyScroll,
     );
-    const first = Math.max(
-      0,
-      Math.floor(scrollTop / (rowHeight * ctx.historyBatchSize)) *
-        ctx.historyBatchSize -
-        ctx.historyBatchSize,
+    if (!source || !panel.isConnected) return;
+    const { entries, renderEntry, rowHeight } = source;
+    const first = Math.min(
+      Math.max(0, entries.length - ctx.historyWindowSize),
+      Math.max(
+        0,
+        Math.floor(scrollTop / (rowHeight * ctx.historyBatchSize)) *
+          ctx.historyBatchSize -
+          ctx.historyBatchSize,
+      ),
     );
-    if (panel.dataset.firstRow === String(first)) return;
+    const rendered = historyWindows.get(panel);
+    // Parent renders remove the nested portal while reusing this scroll panel.
+    // A matching offset alone does not mean its rows or data are still current.
+    if (rendered?.source === source && rendered.first === first &&
+        panel.querySelector("[data-history-rows]")?.childElementCount) return;
+    historyWindows.set(panel, { source, first });
     const end = Math.min(entries.length, first + ctx.historyWindowSize);
     panel.dataset.firstRow = first;
     panel.querySelector("[data-history-before]").style.height =

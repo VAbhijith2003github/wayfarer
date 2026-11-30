@@ -91,10 +91,17 @@ export function installReports(ctx) {
   }
   let reportChartData;
   let reportChartObserver;
+  let reportChartEvents;
+  ctx.lifecycle.own(() => reportChartEvents?.abort());
   function mountReportChart() {
+    reportChartEvents?.abort();
     ctx.reportChartObserver?.disconnect();
     const panel = ctx.boardView.querySelector(".report-chart-scroll");
     if (!panel) return;
+    reportChartEvents = new AbortController();
+    const listen = (type, handler, options = {}) => panel.addEventListener(
+      type, handler, { ...options, signal: reportChartEvents.signal },
+    );
     const report = ctx.reportChartData;
     const track = panel.firstElementChild;
     const svg = track.firstElementChild;
@@ -177,10 +184,10 @@ export function installReports(ctx) {
         ),
       );
     }
-    panel.addEventListener("scroll", draw, {
+    listen("scroll", draw, {
       passive: true,
     });
-    panel.addEventListener("pointermove", (event) => {
+    listen("pointermove", (event) => {
       const bucket = event.target.closest(".report-bucket");
       const index = bucket ? Number(bucket.dataset.index) : null;
       if (hovered !== index) {
@@ -188,11 +195,11 @@ export function installReports(ctx) {
         show(hovered ?? active);
       }
     });
-    panel.addEventListener("pointerleave", () => {
+    listen("pointerleave", () => {
       hovered = null;
       show(active);
     });
-    panel.addEventListener("focus", () => {
+    listen("focus", () => {
       active = Math.min(
         report.dayCount - 1,
         Math.floor(panel.scrollLeft / slot),
@@ -200,12 +207,12 @@ export function installReports(ctx) {
       show(active);
       draw();
     });
-    panel.addEventListener("blur", () => {
+    listen("blur", () => {
       active = null;
       show(hovered);
       draw();
     });
-    panel.addEventListener("keydown", (event) => {
+    listen("keydown", (event) => {
       const delta =
         event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
       if (!delta && event.key !== "Home" && event.key !== "End") return;

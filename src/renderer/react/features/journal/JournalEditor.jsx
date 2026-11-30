@@ -1,4 +1,5 @@
 import { CheckboxField } from "../../components/CheckboxField";
+import { JournalTextBlock } from "./JournalTextBlock";
 import React from "react";
 import { useWorkspace } from "../../state/WorkspaceContext";
 export function JournalEditor(props) {
@@ -109,23 +110,15 @@ export function JournalEditor(props) {
                   </>
                 ) : (
                   <>
-                    <div
-                      className={"document-text"}
-                      data-block-text={block.id}
-                      contentEditable={"true"}
-                      role={"textbox"}
-                      aria-multiline={"true"}
-                      aria-label={ctx.blockTypes[type]}
-                      data-placeholder={
+                    <JournalTextBlock
+                      blockId={block.id}
+                      label={ctx.blockTypes[type]}
+                      placeholder={
                         type === "text"
                           ? "Start writing, or type / for blocks…"
                           : ctx.blockTypes[type] + "…"
                       }
-                      spellCheck={"true"}
-                      suppressContentEditableWarning={true}
-                      dangerouslySetInnerHTML={{
-                        __html: ctx.blockHtml(block),
-                      }}
+                      html={ctx.blockHtml(block)}
                     />
                   </>
                 )}

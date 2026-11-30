@@ -149,9 +149,6 @@ export function installJournal(ctx) {
         () =>
         (...args) => <Views.MonthCalendar />,
     },
-    refreshCalendarCell: {
-      get: () => refreshCalendarCell,
-    },
   });
   const blockTypes = {
     text: "Text",
@@ -526,7 +523,6 @@ export function installJournal(ctx) {
           : "Could not save";
     const words = document.querySelector("#journal-word-count");
     if (words) words.textContent = ctx.journalWordCount() + " words";
-    if (!ctx.journalTemplateDraft) ctx.refreshCalendarCell();
     return ok;
   }
   function placeJournalCaret(editor, offset = null) {
@@ -552,10 +548,9 @@ export function installJournal(ctx) {
     selection.addRange(range);
   }
   function refreshJournalEditor(key, offset = null) {
-    ctx.regions.render(
-      document.querySelector("#journal-editor"),
-      ctx.journalEditor(),
-    );
+    // The editor already belongs to JournalWorkspace's React tree. A portal
+    // into the same container would append a second copy of every block.
+    ctx.render();
     ctx.placeJournalCaret(
       document.querySelector('[data-block-text="' + key + '"]'),
       offset,
@@ -1070,40 +1065,4 @@ export function installJournal(ctx) {
     ctx.recordJournalEdit(editor);
   });
   let journalMonth;
-  function refreshCalendarCell() {
-    const cell = document.querySelector(
-      '.calendar-day[data-key="' + ctx.journalDay + '"]',
-    );
-    if (!cell) return;
-    const title = ctx.state.journalTitles?.[ctx.journalDay]?.trim();
-    const label =
-      title ||
-      (ctx.journalBlocks(ctx.journalDay).some((block) => block.text.trim())
-        ? "Untitled journal"
-        : "");
-    ctx.regions.render(
-      cell,
-      <>
-        <span
-          className={
-            "calendar-number " +
-            (ctx.journalDay === ctx.dateKey(Date.now()) ? "calendar-today" : "")
-          }
-        >
-          {Number(ctx.journalDay.slice(-2))}
-        </span>
-        {label ? (
-          <>
-            <span className={"calendar-preview"}>{label}</span>
-          </>
-        ) : (
-          ""
-        )}
-      </>,
-    );
-    cell.setAttribute(
-      "aria-label",
-      `${ctx.dayLabel(ctx.journalDay)}, ${label || "empty"}`,
-    );
-  }
 }

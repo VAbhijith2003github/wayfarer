@@ -324,6 +324,209 @@ test('habit view switches keep the React content mounted and checkmarks editable
   assert.deepEqual(app.errors.map(error => error.message), []);
 });
 
+test('journal date changes display the correct title after editing another day', async t => {
+  const { dateKey } = require('../src/domain/game');
+  const today = dateKey(Date.now()), prior = dateKey(new Date(new Date().setDate(new Date().getDate() - 1)));
+  const seed = initialState();
+  seed.journalTitles = { [today]: 'Today title', [prior]: 'Prior title' };
+  const app = await openWorkspace(seed); t.after(() => app.dom.window.close());
+  const { document, window } = app;
+  document.querySelector('[data-page="journal"]').click();
+  await new Promise(resolve => setTimeout(resolve, 15));
+  const title = document.querySelector('#journal-page-title');
+  title.value = 'Edited today'; title.dispatchEvent(new window.Event('input', { bubbles: true }));
+  document.querySelector(`[data-journal="open"][data-key="${prior}"]`).click();
+  assert.equal(document.querySelector('#journal-page-title').value, 'Prior title');
+  const priorTitle = document.querySelector('#journal-page-title');
+  priorTitle.value = 'Edited prior'; priorTitle.dispatchEvent(new window.Event('input', { bubbles: true }));
+  document.querySelector('[data-journal="today"]').click();
+  assert.equal(document.querySelector('#journal-page-title').value, 'Edited today');
+  assert.equal(app.saved().journalTitles[prior], 'Edited prior');
+  assert.equal(app.saved().journalTitles[today], 'Edited today');
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('habit month picker follows navigation after a manually chosen month', async t => {
+  const app = await openWorkspace(); t.after(() => app.dom.window.close());
+  const { document, window } = app;
+  document.querySelector('[data-page="habits"]').click();
+  await new Promise(resolve => setTimeout(resolve, 15));
+  const picker = document.querySelector('#habit-month-picker');
+  picker.value = '2025-12'; picker.dispatchEvent(new window.Event('change', { bubbles: true }));
+  document.querySelector('[data-habit-action="next"]').click();
+  assert.equal(document.querySelector('#habit-month-picker').value, '2026-01');
+  document.querySelector('[data-habit-action="previous"]').click();
+  assert.equal(document.querySelector('#habit-month-picker').value, '2025-12');
+  document.querySelector('[data-habit-action="current"]').click();
+  assert.equal(document.querySelector('#habit-month-picker').value, require('../src/domain/game').dateKey(Date.now()).slice(0, 7));
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('journal autosave preserves the text node and caret while typing', async t => {
+  const app = await openWorkspace(); t.after(() => app.dom.window.close());
+  const { document, window } = app;
+  document.querySelector('[data-page="journal"]').click();
+  await new Promise(resolve => setTimeout(resolve, 15));
+  const editor = document.querySelector('[data-block-text]');
+  editor.focus(); editor.textContent = 'Writing a journal';
+  const text = editor.firstChild, selection = window.getSelection();
+  const range = document.createRange(); range.setStart(text, 7); range.collapse(true);
+  selection.removeAllRanges(); selection.addRange(range);
+  editor.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(editor.firstChild, text, 'autosave must not replace the active text node');
+  assert.equal(selection.anchorNode, text);
+  assert.equal(selection.anchorOffset, 7);
+  assert.equal(document.activeElement, editor);
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('journal block formatting keeps one editor per block after repeated refreshes', async t => {
+  const app = await openWorkspace(); t.after(() => app.dom.window.close());
+  const { document, window } = app;
+  document.querySelector('[data-page="journal"]').click();
+  await new Promise(resolve => setTimeout(resolve, 15));
+  const editor = document.querySelector('[data-block-text]');
+  editor.focus(); editor.textContent = '# ';
+  editor.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await new Promise(resolve => setTimeout(resolve, 10));
+  for (let i = 0; i < 3; i++) {
+    window.wayfarerWorkspace.refreshJournalEditor('draft');
+    assert.equal(document.querySelectorAll('[data-block-text="draft"]').length, 1);
+    assert.equal(document.querySelectorAll('[data-document-block="draft"]').length, 1);
+  }
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('journal calendar previews do not duplicate as the title changes', async t => {
+  const app = await openWorkspace(); t.after(() => app.dom.window.close());
+  const { document, window } = app;
+  document.querySelector('[data-page="journal"]').click();
+  await new Promise(resolve => setTimeout(resolve, 15));
+  const today = require('../src/domain/game').dateKey(Date.now());
+  for (const value of ['First title', 'Second title', 'Final title']) {
+    const title = document.querySelector('#journal-page-title');
+    title.value = value; title.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve, 5));
+    const cell = document.querySelector(`.calendar-day[data-key="${today}"]`);
+    assert.equal(cell.querySelectorAll('.calendar-number').length, 1);
+    assert.equal(cell.querySelectorAll('.calendar-preview').length, 1);
+    assert.equal(cell.querySelector('.calendar-preview').textContent, value);
+  }
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('alarm toggle and deletion never duplicate or resurrect alarm cards', async t => {
+  const app = await openWorkspace(); t.after(() => app.dom.window.close());
+  const { document, window } = app;
+  document.querySelector('[data-page="clock-tools"]').click();
+  await new Promise(resolve => setTimeout(resolve, 15));
+  document.querySelector('[data-action="clock-view"][data-id="alarms"]').click();
+  document.querySelector('[data-action="clock-add-alarm"]').click();
+  const form = document.querySelector('#form');
+  form.elements.label.value = 'Audit alarm';
+  form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  assert.equal(document.querySelectorAll('.clock-alarm').length, 1);
+  for (let i = 0; i < 3; i++) {
+    document.querySelector('[data-action="clock-toggle-alarm"]').click();
+    assert.equal(document.querySelectorAll('.clock-alarm').length, 1);
+  }
+  document.querySelector('[data-action="clock-delete-alarm"]').click();
+  assert.equal(document.querySelectorAll('.clock-alarm').length, 0);
+  window.wayfarerWorkspace.render();
+  assert.equal(document.querySelectorAll('.clock-alarm').length, 0);
+  assert.equal(app.saved().clock.alarms.length, 0);
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('task and clock switches preserve visible content across repeated navigation', async t => {
+  const seed = initialState(), date = require('../src/domain/game').dateKey(Date.now());
+  seed.quests.push({ id: 'switch-task', title: 'Visible across task views', target: 25, focus: 0, completed: null, plannedDate: date });
+  const app = await openWorkspace(seed); t.after(() => app.dom.window.close());
+  const { document, window } = app;
+  for (let cycle = 0; cycle < 3; cycle++) {
+    document.querySelector('[data-page="quests"]').click();
+    await new Promise(resolve => setTimeout(resolve, 15));
+    for (const view of ['list', 'calendar', 'timeline', 'kanban']) {
+      document.querySelector(`[data-qv-view="${view}"]`).click();
+      await new Promise(resolve => setTimeout(resolve, 10));
+      const body = document.querySelector('.task-view-body');
+      assert.ok(body, view);
+      assert.notEqual(body.getAttribute('aria-hidden'), 'true');
+      assert.notEqual(body.inert, true);
+      assert.match(body.textContent, /Visible across task views/);
+    }
+    document.querySelector('[data-page="clock-tools"]').click();
+    await new Promise(resolve => setTimeout(resolve, 15));
+    for (const view of ['timer', 'stopwatch', 'alarms', 'local']) {
+      document.querySelector(`[data-action="clock-view"][data-id="${view}"]`).click();
+      window.wayfarerWorkspace.render();
+      const visible = [...document.querySelectorAll('[data-clock-panel]')].filter(panel => !panel.hidden);
+      assert.deepEqual(visible.map(panel => panel.dataset.clockPanel), [view]);
+      assert.equal(document.querySelector(`[data-action="clock-view"][data-id="${view}"]`).getAttribute('aria-pressed'), 'true');
+    }
+  }
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('notification rows survive marking read and refresh when a new alert arrives', async t => {
+  const seed = initialState();
+  seed.notifications = Array.from({ length: 90 }, (_, i) => ({ title: 'Saved alert ' + i, body: '', at: Date.now() - i * 60000, read: false }));
+  const app = await openWorkspace(seed); t.after(() => app.dom.window.close());
+  const { document, window } = app;
+  document.querySelector('[data-page="notifications"]').click();
+  await new Promise(resolve => setTimeout(resolve, 15));
+  assert.ok(document.querySelectorAll('.history-entry').length > 0);
+  document.querySelector('[data-action="mark-notifications-read"]').click();
+  assert.ok(document.querySelectorAll('.history-entry').length > 0, 'marking read keeps history visible');
+  assert.equal(document.querySelectorAll('.notification-item.is-unread').length, 0);
+  window.wayfarerWorkspace.recordNotification('New live alert');
+  assert.match(document.querySelector('[data-history-rows]').textContent, /New live alert/);
+  assert.ok(document.querySelectorAll('.history-entry').length <= 20);
+  const panel = document.querySelector('[data-history-scroll="notifications"]');
+  panel.scrollTop = 4000; panel.dispatchEvent(new window.Event('scroll'));
+  window.wayfarerWorkspace.render();
+  assert.ok(document.querySelectorAll('.history-entry').length > 0, 'refresh keeps a scrolled history visible');
+  assert.ok(document.querySelectorAll('.history-entry').length <= 20);
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('report filters refresh history rows even when the scroll window is unchanged', async t => {
+  const seed = initialState();
+  seed.projects.push({ id: 'filter-project', name: 'Filter project' });
+  seed.quests.push({ id: 'filter-task', title: 'Filtered focus task', target: 25, focus: 60000, completed: null, project: 'filter-project' });
+  seed.sessions.push({ quest: 'filter-task', project: 'filter-project', mode: 'focus', start: Date.now() - 60000, duration: 60000 });
+  const app = await openWorkspace(seed); t.after(() => app.dom.window.close());
+  const { document, window } = app;
+  document.querySelector('[data-page="history"]').click();
+  await new Promise(resolve => setTimeout(resolve, 15));
+  for (const project of ['filter-project', '', 'filter-project']) {
+    const filter = document.querySelector('[data-report="project"]');
+    filter.value = project; filter.dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.match(document.querySelector('[data-history="sessions"] [data-history-rows]').textContent, /Filtered focus task/);
+  }
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('report chart keeps one scroll handler after repeated filter renders', async t => {
+  const app = await openWorkspace(); t.after(() => app.dom.window.close());
+  const { document, window } = app;
+  document.querySelector('[data-page="history"]').click();
+  await new Promise(resolve => setTimeout(resolve, 15));
+  const ctx = window.wayfarerWorkspace;
+  ctx.reportFilters = { preset: 'custom', from: '2025-01-01', through: '2025-12-31', project: '' };
+  const panel = document.querySelector('.report-chart-scroll');
+  Object.defineProperty(panel, 'clientWidth', { value: 700 });
+  for (let i = 0; i < 4; i++) ctx.render();
+  const svg = panel.querySelector('svg'), original = ctx.regions.render;
+  let redraws = 0;
+  ctx.regions.render = (target, content) => { if (target === svg) redraws++; return original(target, content); };
+  panel.scrollLeft = 1600; panel.dispatchEvent(new window.Event('scroll'));
+  assert.equal(redraws, 1, 'one scroll must draw one visible chart slice');
+  assert.ok(svg.querySelectorAll('.report-bucket').length < 60);
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
 test('populated React screens render task text, habits and project charts without serialized elements', async t => {
   const seed = initialState();
   const now = Date.now(), date = require('../src/domain/game').dateKey(now);

@@ -56,7 +56,7 @@ export function JournalWorkspace(props) {
         {"\n    "}
         <div className={"journal-document-layout"}>
           {"\n      "}
-          <article className={"journal-page"} id={"journal-entry"}>
+          <article key={documentKey} className={"journal-page"} id={"journal-entry"}>
             {"\n        "}
             <div className={"journal-page-cover"}>
               <span>{template ? "CUSTOM REFLECTION" : "JOURNAL NOTES"}</span>
@@ -122,9 +122,8 @@ export function JournalWorkspace(props) {
                 maxLength={"200"}
                 placeholder={template ? "Entry title (optional)" : "Untitled"}
                 aria-label={"Page title"}
-              >
-                {title}
-              </textarea>
+                defaultValue={title}
+              />
               {"\n          "}
               <div className={"journal-page-meta"}>
                 <span>

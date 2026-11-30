@@ -177,20 +177,7 @@ export function installClock(ctx) {
             .show("clock", alert.title)
             .catch(console.warn);
         if (ctx.page === "clock-tools") {
-          const timerFinished = alerts.some(
-            (alert) => alert.title === "Countdown complete",
-          );
-          if (timerFinished) {
-            const form = ctx.$("#clock-timer-form");
-            form.querySelectorAll("input").forEach((input) => {
-              input.disabled = false;
-            });
-            ctx.render();
-          }
-          ctx.regions.render(
-            ctx.$("#clock-alarm-list"),
-            ctx.clockAlarms(clock),
-          );
+          ctx.render(now);
           ctx.notify(alerts.at(-1).title);
         }
       } else {
@@ -616,7 +603,7 @@ export function installClock(ctx) {
           at,
         });
       const toggle = document.activeElement;
-      ctx.regions.render(ctx.$("#clock-alarm-list"), ctx.clockAlarms(clock));
+      ctx.render(now);
       if (toggle?.dataset.action === "clock-toggle-alarm") {
         ctx
           .$("#clock-alarm-list")
@@ -627,7 +614,7 @@ export function installClock(ctx) {
     } else if (action === "clock-delete-alarm") {
       clock.alarms = clock.alarms.filter((alarm) => alarm.id !== key);
       ctx.save();
-      ctx.regions.render(ctx.$("#clock-alarm-list"), ctx.clockAlarms(clock));
+      ctx.render(now);
       return;
     } else return;
     ctx.save();
