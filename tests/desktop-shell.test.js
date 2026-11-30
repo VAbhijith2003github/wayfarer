@@ -18,6 +18,7 @@ async function openDesktop(t, { customProfile = true } = {}) {
     commandLine: { getSwitchValue: name => name === 'user-data-dir' && customProfile ? directory : '', hasSwitch: () => false },
     getPath: name => path.join(directory, name), setPath() {}, setName() {}, getAppPath: () => directory,
     setAppUserModelId(value) { this.appId = value; }, setToastActivatorCLSID() {},
+    setAsDefaultProtocolClient(scheme) { this.protocol = scheme; },
     requestSingleInstanceLock: () => true, whenReady: () => Promise.resolve(),
     quit() { this.emit('before-quit'); this.quitCalled = true; },
   });
@@ -54,12 +55,13 @@ async function openDesktop(t, { customProfile = true } = {}) {
     setContextMenu(value) { this.menu = value; } displayBalloon() {} destroy() { this.destroyed = true; }
   }
   const electron = { app, BrowserWindow: Window, ipcMain, Notification: Toast, Tray,
+    safeStorage: { isEncryptionAvailable: () => true, encryptString: value => Buffer.from(value), decryptString: value => value.toString() },
     Menu: { buildFromTemplate: items => items }, nativeImage: { createFromPath: () => ({ isEmpty: () => false }) },
     screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1366, height: 768 } }) },
     powerMonitor: new EventEmitter(), shell: { writeShortcutLink: () => true }, dialog: {} };
   const entry = path.resolve(__dirname, '../src/desktop/main.js'), requireFromMain = createRequire(entry);
   const context = { require: name => name === 'electron' ? electron : requireFromMain(name), __dirname: path.dirname(entry),
-    process: { platform: 'win32', argv: [], execPath: 'X:/Disposable/Wayfarer.exe' }, console,
+    process: { platform: 'win32', argv: [], execPath: 'X:/Disposable/Wayfarer.exe' }, console, AbortController,
     setInterval: (...args) => { const timer = setInterval(...args); intervals.push(timer); return timer; },
     clearInterval, setTimeout, clearTimeout };
   t.after(() => { app.emit('before-quit'); windows.forEach(window => window.destroy()); intervals.forEach(clearInterval); fs.rmSync(directory, { recursive: true, force: true }); });
@@ -89,6 +91,10 @@ test('desktop window controls minimize, toggle maximization and hide to tray wit
 test('installed build preserves the personal app identity across upgrades', async t => {
   const desktop = await openDesktop(t, { customProfile: false });
   assert.equal(desktop.app.appId, 'Wayfarer.Personal');
+  assert.equal(desktop.app.protocol, 'wayfarer');
+  assert.ok(desktop.handlers.has('cloud-host'));
+  assert.ok(desktop.main.options.webPreferences.additionalArguments.includes('--wayfarer-cloud'));
+  assert.ok(!desktop.main.options.webPreferences.additionalArguments.includes('--wayfarer-cloud-test'));
 });
 
 test('minimized alarms expose a popup and Stop Alarm through popup, tray and notification', async t => {

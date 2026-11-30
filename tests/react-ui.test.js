@@ -60,6 +60,34 @@ test('React preserves every workspace route, desktop shell, and safe dialog defa
   assert.deepEqual(app.errors.map(error => error.message), []);
 });
 
+test('production sign-in stays local until first-sync confirmation is accepted', async t => {
+  const seed = initialState();
+  seed.quests.push({ id: 'personal-draft', title: 'A synthetic personal draft', target: 25, focus: 0, completed: null });
+  let uploads = 0, watches = 0;
+  const cloud = { preview: false, device: 'This device', status: async () => ({ user: { uid: 'personal-fixture', email: 'personal@example.com' } }),
+    onChange: () => () => {}, unwatch: async () => ({}), watch: async () => { watches++; return {}; },
+    uploadWorkspace: async records => { uploads++; return { uploaded: records.map(record => record.operationId) }; },
+    getLiveTimer: async () => ({ timer: null, version: null }) };
+  const app = await openWorkspace(seed, cloud); t.after(() => app.dom.window.close());
+  const { document, window } = app;
+  assert.equal(document.title, 'Wayfarer'); assert.equal(document.querySelector('#view').dataset.page, 'camp');
+  assert.equal(uploads, 0); assert.equal(watches, 0);
+  document.querySelector('[data-page="settings"]').click(); await new Promise(resolve => setTimeout(resolve, 15));
+  assert.equal(document.querySelector('[data-cloud-task="sample"]'), null);
+  assert.ok(!document.querySelector('.cloud-account-card').textContent.includes('Private preview'));
+  document.querySelector('[data-cloud-task="sync"]').click();
+  assert.match(document.querySelector('#form').textContent, /personal@example.com/);
+  assert.equal(uploads, 0); assert.equal(watches, 0);
+  document.querySelector('#form [data-action="dismiss"]').click();
+  assert.equal(app.saved().cloudWorkspaceSync, undefined);
+  document.querySelector('[data-cloud-task="sync"]').click();
+  document.querySelector('#form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  await new Promise(resolve => setTimeout(resolve, 80));
+  assert.ok(uploads > 0); assert.ok(watches > 0);
+  assert.equal(app.saved().cloudWorkspaceSync.uid, 'personal-fixture');
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
 test('all theme and font choices persist through settings navigation', async t => {
   const app = await openWorkspace(); t.after(() => app.dom.window.close());
   const { document, window } = app;

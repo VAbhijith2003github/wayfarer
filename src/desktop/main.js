@@ -10,6 +10,8 @@ let hostedSignIn = null;
 const appIcon = path.join(__dirname, 'assets/icons/wayfarer.ico');
 const customProfile = app.commandLine.getSwitchValue('user-data-dir');
 const cloudTest = Boolean(customProfile) && app.commandLine.hasSwitch('wayfarer-cloud-test');
+const cloudEnabled = !customProfile || cloudTest;
+const cloudScheme = cloudTest ? 'wayfarer-test' : 'wayfarer';
 const cloudTestDevice = app.commandLine.getSwitchValue('wayfarer-cloud-device') === 'B' ? 'B' : 'A';
 const workspacePath = app.getPath('userData');
 app.setName('Wayfarer');
@@ -26,7 +28,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', (_, argumentsList) => {
-    const authUrl = argumentsList.find(argument => argument.startsWith('wayfarer-test://auth/complete'));
+    const authUrl = argumentsList.find(argument => argument.startsWith(cloudScheme + '://auth/complete'));
     if (authUrl) hostedSignIn?.handleUrl(authUrl);
     const window = mainWindow;
     if (window && !window.isDestroyed()) {
@@ -39,7 +41,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     const directory = path.join(app.getPath('userData'), 'Progress');
     const store = createStore(directory);
-    if (cloudTest) {
+    if (cloudEnabled) {
       const cloudConfig = require('../config/firebase-config.json');
       const storage = require('./cloud/cloud-session-store').createCloudSessionStore(app.getPath('userData'), require('electron').safeStorage,
         'firebase-' + cloudConfig.projectId + '.bin');
@@ -49,10 +51,10 @@ if (!app.requestSingleInstanceLock()) {
         directory: path.join(app.getPath('appData'), 'WayfarerCloudSafety'), projectId: cloudConfig.projectId
       });
       let googleAbort;
-      hostedSignIn = require('./cloud/hosted-sign-in').createHostedSignIn({ baseUrl: cloudConfig.hostedAuthUrl, openBrowser: url => shell.openExternal(url) });
-      const protocolArguments = ['--user-data-dir=' + customProfile, '--wayfarer-cloud-test', '--wayfarer-cloud-device=' + cloudTestDevice];
+      hostedSignIn = require('./cloud/hosted-sign-in').createHostedSignIn({ baseUrl: cloudConfig.hostedAuthUrl, scheme: cloudScheme, openBrowser: url => shell.openExternal(url) });
+      const protocolArguments = cloudTest ? ['--user-data-dir=' + customProfile, '--wayfarer-cloud-test', '--wayfarer-cloud-device=' + cloudTestDevice] : [];
       if (process.defaultApp && process.argv[1]) protocolArguments.unshift(path.resolve(process.argv[1]));
-      app.setAsDefaultProtocolClient('wayfarer-test', process.execPath, protocolArguments);
+      app.setAsDefaultProtocolClient(cloudScheme, process.execPath, protocolArguments);
       ipcMain.handle('cloud-host', async (event, method, ...args) => {
         if (event.sender !== mainWindow?.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) return { error: 'Open account settings in the main window.' };
         try {
@@ -174,7 +176,7 @@ if (!app.requestSingleInstanceLock()) {
       title: 'Wayfarer', backgroundColor: '#edf0f6', autoHideMenuBar: true, icon: appIcon,
       show: false, titleBarStyle: 'hidden',
       webPreferences: {
-        additionalArguments: cloudTest ? ['--wayfarer-cloud-test', '--wayfarer-cloud-device=' + cloudTestDevice] : [],
+        additionalArguments: cloudEnabled ? ['--wayfarer-cloud', ...(cloudTest ? ['--wayfarer-cloud-test', '--wayfarer-cloud-device=' + cloudTestDevice] : [])] : [],
         preload: path.join(__dirname, 'preload.js'),
         sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false
       }

@@ -144,7 +144,7 @@ test('an oversized workspace stops listeners and never applies a partial cloud r
   client.onChange(event => events.push(event)); await client.watch(); await settle(); events.length = 0;
   fixture.instance.listeners[0].next({ size: 1001, metadata: { fromCache: false }, docChanges: () => [] });
   await settle();
-  assert.equal(events[0].kind, 'error'); assert.match(events[0].error, /larger than the test build/);
+  assert.equal(events[0].kind, 'error'); assert.match(events[0].error, /larger than .*build/);
   assert.ok(fixture.instance.listeners.every(listener => listener.closed));
 });
 

@@ -1,6 +1,17 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {createHostedSignIn}=require('../src/desktop/cloud/hosted-sign-in');
 
+test('installed sign-in uses its production protocol and rejects a test-app handoff',async()=>{
+ let page;
+ const controller=new AbortController();
+ const flow=createHostedSignIn({scheme:'wayfarer',openBrowser:async url=>{page=new URL(url)}});
+ const signingIn=flow.signIn(controller.signal);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(page.searchParams.get('scheme'),'wayfarer');
+ assert.equal(flow.handleUrl('wayfarer-test://auth/complete?request='+'a'.repeat(64)+'&state='+page.searchParams.get('state')+'&code='+'b'.repeat(64)),false);
+ controller.abort();await assert.rejects(signingIn,/canceled/);
+});
+
 test('sign-in opens the public page immediately without waiting for a backend request', async () => {
  let opened,requests=0;const controller=new AbortController();
  const flow=createHostedSignIn({openBrowser:url=>{opened=new URL(url);controller.abort()},

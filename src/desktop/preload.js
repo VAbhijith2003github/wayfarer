@@ -7,14 +7,15 @@ contextBridge.exposeInMainWorld('wayfarerPower', {
   onSleepPause: callback => ipcRenderer.on('power:sleep-pause', (_, event) => callback(event))
 });
 
-if (process.argv.includes('--wayfarer-cloud-test')) {
+if (process.argv.includes('--wayfarer-cloud') || process.argv.includes('--wayfarer-cloud-test')) {
   const cloudInvoke = async (...args) => {
     const result = await ipcRenderer.invoke('cloud-host', ...args);
     if (result.error) throw Object.assign(Error(result.error), { code: result.code });
     return result.value;
   };
   contextBridge.exposeInMainWorld('wayfarerCloudHost', {
-    device: process.argv.includes('--wayfarer-cloud-device=B') ? 'B' : 'A',
+    preview: process.argv.includes('--wayfarer-cloud-test'),
+    device: process.argv.includes('--wayfarer-cloud-test') ? (process.argv.includes('--wayfarer-cloud-device=B') ? 'B' : 'A') : 'This device',
     credentials: (...args) => cloudInvoke('credentials', ...args),
     allowance: (...args) => cloudInvoke('allowance', ...args),
     google: () => cloudInvoke('google'),

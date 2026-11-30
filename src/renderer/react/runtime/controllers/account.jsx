@@ -151,7 +151,7 @@ export function installAccount(ctx) {
     const previousSync = ctx.state.cloudWorkspaceSync;
     if (previousSync && previousSync.uid !== uid) {
       ctx.cloudTaskSyncMessage =
-        "This test profile belongs to another account. Open a separate test profile.";
+        "This workspace belongs to another account. Sign in with its account to sync.";
       ctx.cloudSyncRefresh();
       return;
     }
@@ -311,11 +311,27 @@ export function installAccount(ctx) {
     const taskAction =
       event.target.closest("[data-cloud-task]")?.dataset.cloudTask;
     if (taskAction === "sync") {
-      window.dispatchEvent(new Event("wayfarer-sync-retry"));
-      ctx.runTaskSync();
+      if (!ctx.cloudAccountUser || ctx.cloudAccountBusy || ctx.cloudTaskSyncBusy) return;
+      const beginSync = () => {
+        window.dispatchEvent(new Event("wayfarer-sync-retry"));
+        ctx.runTaskSync();
+      };
+      if (window.wayfarerCloudAccount.preview === false && !ctx.state.cloudWorkspaceSync?.enabled) {
+        const workspace = ctx.state, uid = ctx.cloudAccountUser.uid;
+        ctx.openDialog("Enable cloud sync?", <>
+          <p>This workspace will sync with <strong>{ctx.cloudAccountUser.email}</strong>.</p>
+          <p>Your tasks, projects, journal, habits, progress and focus history will be uploaded to this account. Existing cloud records will be combined with this workspace. For conflicting records, the last cloud write wins.</p>
+          <p className="muted small">Your local save and backups stay on this device. Check that this is the account you want to use for this workspace.</p>
+        </>, "Enable sync", () => {
+          if (ctx.state === workspace && ctx.cloudAccountUser?.uid === uid) return true;
+          ctx.notify("The workspace or account changed. Start sync again in the correct account.");
+          return false;
+        }, "", "", () => { ctx.$("#dialog").close(); beginSync(); });
+      } else beginSync();
     }
     if (
       taskAction === "sample" &&
+      window.wayfarerCloudAccount.preview !== false &&
       ctx.cloudAccountUser &&
       !ctx.cloudAccountBusy &&
       !ctx.cloudTaskSyncBusy
@@ -338,19 +354,19 @@ export function installAccount(ctx) {
     }
   });
   if (window.wayfarerCloudAccount) {
-    document.title =
-      "Wayfarer Test — Device " + window.wayfarerCloudAccount.device;
+    if (window.wayfarerCloudAccount.preview !== false)
+      document.title = "Wayfarer Test — Device " + window.wayfarerCloudAccount.device;
     window.wayfarerCloudAccount
       .status()
       .then((result) => {
         ctx.cloudAccountUser = result.user ?? null;
-        ctx.page = "settings";
+        if (window.wayfarerCloudAccount.preview !== false) ctx.page = "settings";
         ctx.render();
         window.dispatchEvent(new Event("wayfarer-state-saved"));
       })
       .catch(() =>
         ctx.notify(
-          "Cloud account settings could not load. Reopen the test app.",
+          "Cloud account settings could not load. Reopen Wayfarer.",
         ),
       );
   }

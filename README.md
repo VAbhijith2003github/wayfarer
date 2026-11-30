@@ -46,7 +46,7 @@ flowchart LR
 | :--- | :--- |
 | Local desktop workspace | Available in the current app |
 | Cloud data sync | Private preview Â· configured test account only |
-| Shared focus & break timers | Implemented in the cloud preview |
+| Shared focus & break timers | Available when cloud sync is enabled |
 | Pause on sleep | Implemented Â· stays paused after wake until you resume |
 | Public-site desktop sign-in | Adapter implemented Â· deployment and live handoff check still required |
 | Public multi-user cloud access | Not open yet |
@@ -103,7 +103,7 @@ The suite covers planning, recurrence, history, backups, cloud conflicts, shared
 
 ## Cloud, with clear boundaries
 
-The preview syncs **tasks, projects, recurring schedules, journals, habits, commitments, completion, XP, and focus history**.
+Cloud sync supports **tasks, projects, recurring schedules, journals, habits, commitments, completion, XP, and focus history**.
 
 | Whenâ€¦ | Wayfarerâ€¦ |
 | :--- | :--- |

@@ -54,7 +54,7 @@ export function CloudConnectedAccount() {
     ],
     "different-account": [
       "Separate workspace needed",
-      "This workspace belongs to another account. Open a separate test profile to sync.",
+      "This workspace belongs to another account. Sign in with its account to sync.",
     ],
     idle: ["Sync enabled", "Checking your connection…"],
   };
@@ -146,9 +146,9 @@ export function CloudConnectedAccount() {
             <button type="button" data-cloud-account="check" disabled={busy}>
               Check connection
             </button>
-            <button type="button" data-cloud-task="sample" disabled={busy}>
+            {window.wayfarerCloudAccount.preview !== false && <button type="button" data-cloud-task="sample" disabled={busy}>
               Add sample task
-            </button>
+            </button>}
           </div>
         </details>
       </div>

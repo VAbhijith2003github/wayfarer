@@ -4,9 +4,12 @@
 
 ## Client SDK architecture
 
-The cloud preview runs only with an explicit cloud-test flag and a separate test
-profile. It targets `wayfarer-11-2026` and its configured preview UID. The installed
-app, personal Progress file and backups are unchanged by these source changes.
+The installed app exposes Cloud Account settings, with sync disabled until the
+user signs in and confirms the first upload to the displayed account. The
+configured personal and college accounts have separate UID-scoped workspaces.
+Cloud-test profiles remain restricted to the college preview UID and use their
+own local save, credential storage and `wayfarer-test` protocol. Normal installed
+sign-in uses the `wayfarer` protocol. Signing in alone does not upload records.
 
 ```text
 React/local workspace edit
@@ -106,8 +109,9 @@ The live hosted handoff was verified with the college preview account on
 30 November 2026. The backend returned a custom token for that same account.
 
 Public multi-user access, end-to-end encryption and account deletion are separate
-product work. Published preview rules already permit these SDK writes; there is
-no need to broaden access for the SDK migration. The earlier
+product work. Published rules allow only the two configured accounts, each
+restricted to its own UID path. Production UI hides sample-task controls, retains
+the Wayfarer title and asks for account confirmation before its first sync. The earlier
 [quota incident audit](CLOUD_SAFETY_AUDIT_2026-11-29.md) is historical; its REST,
 cursor and legacy-import implementation details are superseded by this document.
 

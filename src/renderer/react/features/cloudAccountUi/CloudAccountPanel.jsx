@@ -53,7 +53,7 @@ export function CloudAccountPanel() {
           </div>
         </div>
         <span className="cloud-preview-label">
-          Private preview · Device {window.wayfarerCloudAccount.device}
+          {window.wayfarerCloudAccount.preview === false ? "Cloud sync" : "Private preview · Device " + window.wayfarerCloudAccount.device}
         </span>
       </div>
       {signedIn ? (

@@ -73,7 +73,7 @@ function createCloudClient(config, sdk, host, { now = Date.now, random = () => c
     try {
       await ready; unwatch(); await sdk.disableNetwork(db); await action();
       if (attempt !== authRevision) { await sdk.signOut(auth); throw Error('Sign-in canceled.'); }
-      if (!user()) { await sdk.signOut(auth); throw Error('This preview is restricted to the configured test account.'); }
+      if (!user()) { await sdk.signOut(auth); throw Error('Cloud sync is restricted to the configured accounts.'); }
       emit({ kind: 'account', user: user() });
       return { user: user() };
     } catch (error) { throw readableError(error); }
@@ -87,6 +87,7 @@ function createCloudClient(config, sdk, host, { now = Date.now, random = () => c
   }
   return {
     device: host.device,
+    preview: host.preview !== false,
     async status() { await ready; return { user: user() }; },
     signIn: (email, password) => signIn(() => sdk.signInWithEmailAndPassword(auth, email.trim(), password)),
     signInGoogle: () => signIn(async () => { const result = await host.google(); await sdk.signInWithCustomToken(auth, result.customToken); }),
@@ -119,7 +120,7 @@ function createCloudClient(config, sdk, host, { now = Date.now, random = () => c
       subscriptions.push(sdk.onSnapshot(sdk.query(collection(uid), sdk.limit(maximum + 1)), { includeMetadataChanges: true }, snapshot => {
         chain = chain.then(async () => {
           if (current !== generation) return;
-          if (snapshot.size > maximum) throw Object.assign(Error('Cloud sync paused: this workspace is larger than the test build supports. Your local saves are available.'), { code: 'capacity' });
+          if (snapshot.size > maximum) throw Object.assign(Error('Cloud sync paused: this workspace is larger than this build supports. Your local saves are available.'), { code: 'capacity' });
           if (!cacheOnly && !snapshot.metadata.fromCache) {
             if (firstServer) { await host.allowance('refund', maximum + 1 - Math.max(1, snapshot.size)); firstServer = false; }
             else await reserve(Math.max(1, snapshot.docChanges().length));

@@ -5,7 +5,8 @@ import { initializeFirestore, enableMultiTabIndexedDbPersistence, disableNetwork
 import { createCloudClient } from './client';
 import config from '../../config/firebase-config.json';
 
-if (window.wayfarerCloudHost) window.wayfarerCloudAccount = createCloudClient(config, {
+if (window.wayfarerCloudHost) window.wayfarerCloudAccount = createCloudClient(
+  window.wayfarerCloudHost.preview ? { ...config, allowedUids: [config.allowedUid] } : config, {
   initializeApp, initializeAuth, signInWithEmailAndPassword, signInWithCustomToken, sendPasswordResetEmail, signOut, onAuthStateChanged,
   initializeFirestore, enableMultiTabIndexedDbPersistence, disableNetwork, enableNetwork,
   doc, collection, query, limit, onSnapshot, writeBatch, serverTimestamp, getDoc, getDocFromCache, getDocFromServer, runTransaction, waitForPendingWrites
