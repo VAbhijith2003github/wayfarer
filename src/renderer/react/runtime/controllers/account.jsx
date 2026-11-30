@@ -2,6 +2,12 @@ import React from "react";
 import * as Views from "../../features/cloudAccountUi";
 export function installAccount(ctx) {
   Object.defineProperties(ctx, {
+    cloudConnection: {
+      get: () => cloudConnection,
+      set: (value) => {
+        cloudConnection = value;
+      },
+    },
     cloudAccountUser: {
       get: () => cloudAccountUser,
       set: (value) => {
@@ -75,6 +81,7 @@ export function installAccount(ctx) {
       get: () => cloudSyncRefresh,
     },
   });
+  let cloudConnection = "idle";
   let cloudAccountUser = null;
   let cloudAccountMessage = "";
   let cloudAccountBusy = false;

@@ -396,3 +396,21 @@ test('React checkbox clicks persist form settings and repeated alarm selections'
   assert.deepEqual(app.saved().clock.alarms[0].weekdays, [Number(day.value)]);
   assert.deepEqual(app.errors.map(error => error.message), []);
 });
+
+test('cloud account card distinguishes local, offline, pending and confirmed sync states', async t => {
+  const cloud = { device: 'A', status: async () => ({ user: { uid: 'test-user', email: 'fixture@example.com' } }),
+    onChange: () => () => {}, unwatch: async () => ({}), watch: async () => ({}),
+    uploadWorkspace: async records => ({ uploaded: records.map(record => record.operationId) }) };
+  const app = await openWorkspace(initialState(), cloud); t.after(() => app.dom.window.close());
+  const ctx = app.window.wayfarerWorkspace;
+  assert.equal(app.document.querySelector('.cloud-state-badge').textContent, 'Local only');
+  assert.equal(app.document.querySelector('[data-cloud-task="sync"]').textContent, 'Enable cloud sync');
+  ctx.cloudAccountMessage = 'You’re signed in. Your workspace is ready to sync.';
+  ctx.state.cloudWorkspaceSync = { uid: 'test-user', enabled: true, pending: {}, acknowledged: Object.fromEntries([...workspaceRecords(ctx.state)].map(([key, record]) => [key, JSON.stringify(record)])) };
+  for (const [status, label] of [['offline', 'Offline'], ['pending', 'Saving changes'], ['live', 'Up to date'], ['quota', 'Sync paused']]) {
+    ctx.cloudConnection = status; ctx.render();
+    assert.equal(app.document.querySelector('.cloud-state-badge').textContent, label);
+    assert.equal(app.document.querySelector('#cloud-account-status').hidden, true);
+  }
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});

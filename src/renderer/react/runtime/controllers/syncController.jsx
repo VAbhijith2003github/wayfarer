@@ -42,6 +42,7 @@ export function installSyncController(ctx) {
         ctx.cloudSyncRefresh();
       },
       connection: (status) => {
+        ctx.cloudConnection = status;
         const messages = {
           live: "Up to date. Changes sync automatically.",
           pending: "Saved on this device. Waiting for cloud confirmation…",
@@ -49,8 +50,8 @@ export function installSyncController(ctx) {
         };
         if (messages[status]) {
           ctx.cloudTaskSyncMessage = messages[status];
-          ctx.cloudSyncRefresh();
         }
+        ctx.cloudSyncRefresh();
       },
       failed: (records) => {
         if (
