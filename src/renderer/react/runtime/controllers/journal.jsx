@@ -413,7 +413,7 @@ export function installJournal(ctx) {
     for (const task of report.tasks) {
       const name =
         ctx.byId(ctx.state.projects, task.project)?.name ?? "Unassigned";
-      projects.set(name, [projects.get(name) ?? 0, task.duration]);
+      projects.set(name, (projects.get(name) ?? 0) + task.duration);
     }
     const habits = ctx.state.habitMonths?.[date.slice(0, 7)] ?? [];
     const checked = habits.filter((habit) => habit.checked?.[date]).length;

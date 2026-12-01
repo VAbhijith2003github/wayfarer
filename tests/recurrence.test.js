@@ -2,6 +2,21 @@ const test=require('node:test');const assert=require('node:assert/strict');
 const recurrence=require('../src/domain/recurrence');const {initialState,complete,commit,MINUTE}=require('../src/domain/game');
 const now=+new Date('2026-11-09T12:00:00');
 function sample(cadence='daily'){const state=initialState();state.recurringQuests=[{id:'r',title:'Read',area:'Mind',project:null,target:20,startDate:'2026-11-09',cadence,weekdays:[1,3,5],active:true}];return state}
+
+test('calendar occurrences remain visible after the commitment cutoff without shifting explicit dates', () => {
+ const state=sample(); state.settings.cutoff='06:00'; state.recurringQuests[0].reminderTime='15:00';
+ assert.equal(require('../src/domain/game').dayInfo(state,now).key,'2026-11-10');
+ recurrence.generate(state,now);
+ const task=state.quests.find(task=>task.plannedDate==='2026-11-09');
+ assert.ok(task); assert.equal(task.reminderTime,'15:00');
+ assert.equal(recurrence.generate(state,now),false);
+ recurrence.commitScheduled(state,now);
+ assert.equal(state.days['2026-11-09'],undefined);
+ assert.deepEqual(state.days['2026-11-10'].quests,['repeat-r-2026-11-10']);
+ const future=sample(); future.settings.cutoff='06:00'; future.recurringQuests[0].startDate='2026-11-11';
+ recurrence.generate(future,now);
+ assert.equal(future.quests[0].plannedDate,'2026-11-11');
+});
 test('recurrence generates dated backlog occurrences without duplicates or automatic XP commitments',()=>{
  const state=sample();assert.equal(recurrence.generate(state,now),true);assert.equal(state.quests.length,60);assert.equal(recurrence.generate(state,now),false);assert.deepEqual(state.days,{});
  complete(state,state.quests[0],now);assert.equal(state.quests[1].completed,null);assert.equal(state.ledger.length,1);

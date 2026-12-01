@@ -51,7 +51,9 @@ const recurrence=(()=>{
   return true;
  }
  function generate(data,now=Date.now()){
-  const today=game.dayInfo(data,now).key;const existing=new Set(data.quests.map(q=>q.id));let changed=false;
+  // Planner dates are calendar dates. The commitment cutoff controls XP,
+  // not whether today's scheduled occurrence exists on the timeline.
+  const today=game.dateKey(now);const existing=new Set(data.quests.map(q=>q.id));let changed=false;
   for(const rule of data.recurringQuests??[]){
    if(!rule.active||!valid(rule.startDate))continue;
    const start=rule.startDate>today?rule.startDate:today;
@@ -80,7 +82,7 @@ const recurrence=(()=>{
   return changed;
  }
  function refreshSchedule(data,rule,now){
-  const today=game.dayInfo(data,now).key;
+  const today=game.dateKey(now);
   const committed=new Set(Object.values(data.days).flatMap(day=>day.quests));
   for(const task of data.quests){
    if(task.recurrenceId!==rule.id||task.completed||task.focus||data.timer?.quest===task.id||

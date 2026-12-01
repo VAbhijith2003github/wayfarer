@@ -405,7 +405,7 @@ export function createCommands(ctx) {
         const weekdays = data.getAll("repeatDays").map(Number);
         const interval = Number(data.get("repeatInterval") || 1);
         const startDate =
-          data.get("plannedDate") || ctx.dayInfo(ctx.state, now).key;
+          data.get("plannedDate") || ctx.dateKey(now);
         const endDate = data.get("repeatEnd") || "";
         if (cadence !== "once") {
           if (
@@ -423,9 +423,9 @@ export function createCommands(ctx) {
             return false;
           }
           const base =
-            startDate > ctx.dayInfo(ctx.state, now).key
+            startDate > ctx.dateKey(now)
               ? startDate
-              : ctx.dayInfo(ctx.state, now).key;
+              : ctx.dateKey(now);
           if (
             !Array.from(
               {

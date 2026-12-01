@@ -511,6 +511,62 @@ test('habit view switches keep the React content mounted and checkmarks editable
   assert.deepEqual(app.errors.map(error => error.message), []);
 });
 
+test('recurring task creation after cutoff uses the calendar date and appears at its timeline time', async t => {
+  const seed = initialState(); seed.settings.cutoff = '06:00';
+  const app = await openWorkspace(seed); t.after(() => app.dom.window.close());
+  const { window, document } = app, ctx = window.wayfarerWorkspace;
+  const now = +new Date(new Date().setHours(12, 0, 0, 0));
+  const date = require('../src/domain/game').dateKey(now);
+  window.Date.now = () => now;
+  ctx.newQuest('today', '', null, true);
+  const form = document.querySelector('#form');
+  form.elements.title.value = 'Daily reading @3pm';
+  form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  const task = app.saved().quests.find(task => task.plannedDate === date);
+  assert.ok(task); assert.equal(task.reminderTime, '15:00');
+  assert.equal(app.saved().recurringQuests[0].startDate, date);
+  ctx.state.settings.questView = 'timeline'; ctx.state.settings.timelineMode = 'day';
+  ctx.page = 'quests'; ctx.plannerDate = date; ctx.render(now);
+  const block = document.querySelector(`[data-planner-block="primary:${task.id}"]`);
+  assert.ok(block); assert.equal(block.dataset.start, '900');
+  assert.match(block.textContent, /Daily reading/);
+  assert.equal(block.style.top, '1320px');
+  ctx.setTaskScheduleTime(ctx.byId(ctx.state.quests, task.id), ''); ctx.save(); ctx.render(now);
+  assert.equal(document.querySelector(`[data-planner-block="primary:${task.id}"]`), null);
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('journal snapshot sums project focus and displays broken legacy times without modifying the entry', async t => {
+  const seed = initialState();
+  const { dateKey } = require('../src/domain/game');
+  const date = dateKey(Date.now()), start = +new Date(date + 'T01:00:00');
+  seed.projects.push({ id: 'journal-project', name: 'Design' });
+  seed.quests.push(...['one', 'two', 'other'].map(id => ({ id, title: id, target: 25, completed: null, focus: 0, project: id === 'other' ? null : 'journal-project' })));
+  seed.sessions = [
+    { quest: 'one', project: 'journal-project', mode: 'focus', start, duration: 60 * 60000 },
+    { quest: 'two', project: 'journal-project', mode: 'focus', start: start + 3600000, duration: 30 * 60000 },
+    { quest: 'other', project: null, mode: 'focus', start: start + 5400000, duration: 15 * 60000 },
+    { quest: null, mode: 'rest', start, duration: 10 * 60000 },
+  ];
+  const app = await openWorkspace(seed); t.after(() => app.dom.window.close());
+  const { window, document } = app, ctx = window.wayfarerWorkspace;
+  const block = ctx.makeJournalSnapshot(date);
+  assert.deepEqual(JSON.parse(JSON.stringify(block.snapshot.projects)), [{ name: 'Design', time: '1h 30m' }, { name: 'Unassigned', time: '15m' }]);
+  assert.equal(block.snapshot.focus, '1h 45m');
+  block.snapshot.projects.forEach(project => { project.time = 'NaNm'; });
+  block.snapshot.projects.push({ name: 'No remaining history', time: 'NaNm' });
+  ctx.state.journalBlocks ??= {};
+  ctx.state.journalBlocks[date] = [block]; ctx.save();
+  const captured = JSON.stringify(ctx.state.journalBlocks[date]);
+  ctx.page = 'journal'; ctx.journalDay = date; ctx.render();
+  const card = document.querySelector('.journal-snapshot-card');
+  assert.ok(card); assert.match(card.textContent, /Design.*1h 30m/s);
+  assert.match(card.textContent, /Unassigned.*15m/s);
+  assert.match(card.textContent, /Time unavailable/); assert.ok(!card.textContent.includes('NaNm'));
+  assert.equal(JSON.stringify(ctx.state.journalBlocks[date]), captured);
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
 test('journal date changes display the correct title after editing another day', async t => {
   const { dateKey } = require('../src/domain/game');
   const today = dateKey(Date.now()), prior = dateKey(new Date(new Date().setDate(new Date().getDate() - 1)));

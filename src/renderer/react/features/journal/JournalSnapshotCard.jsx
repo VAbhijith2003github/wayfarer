@@ -11,6 +11,21 @@ export function JournalSnapshotCard(props) {
       </>
     );
   const projects = Array.isArray(snapshot.projects) ? snapshot.projects : [];
+  const invalidTime = (project) =>
+    typeof project?.time !== "string" || /NaN|Infinity/.test(project.time);
+  const repairTimes = projects.some(invalidTime);
+  const totals = new Map();
+  if (repairTimes) {
+    const report = ctx.focusReport(ctx.state.sessions, ctx.state.quests, snapshot.date, snapshot.date);
+    for (const task of report?.tasks ?? []) {
+      if (!Number.isFinite(task.duration)) continue;
+      const name = ctx.byId(ctx.state.projects, task.project)?.name ?? "Unassigned";
+      totals.set(name, (totals.get(name) ?? 0) + task.duration);
+    }
+  }
+  const displayedProjects = projects.map((project) => invalidTime(project)
+    ? { ...project, time: totals.has(project?.name) ? ctx.durationLabel(totals.get(project.name)) : "Time unavailable" }
+    : project);
   const tasks = Array.isArray(snapshot.taskList) ? snapshot.taskList : [];
   return (
     <>
@@ -56,7 +71,7 @@ export function JournalSnapshotCard(props) {
           <>
             <h4>{"Projects worked on"}</h4>
             <ul>
-              {projects.map((project, rowIndex) => (
+              {displayedProjects.map((project, rowIndex) => (
                 <React.Fragment key={project?.id ?? project?.key ?? rowIndex}>
                   {
                     <>
@@ -72,6 +87,7 @@ export function JournalSnapshotCard(props) {
                 </React.Fragment>
               ))}
             </ul>
+            {repairTimes && <p className="muted small">Project times shown from recorded focus history where available.</p>}
           </>
         ) : (
           ""
