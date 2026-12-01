@@ -249,6 +249,7 @@ export function installAccount(ctx) {
     }
   }
   function cloudSyncRefresh(refreshContent = false) {
+    ctx.store.publish();
     if (ctx.page !== "settings" && !refreshContent) return;
     // Background sync must not reset an unsaved form or interrupt journal typing.
     if (

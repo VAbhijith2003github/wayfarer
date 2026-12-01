@@ -61,6 +61,36 @@ test('React preserves every workspace route, desktop shell, and safe dialog defa
   assert.deepEqual(app.errors.map(error => error.message), []);
 });
 
+test('sidebar account shows identity and live connection changes on every route', async t => {
+  const seed = initialState();
+  seed.cloudWorkspaceSync = { uid: 'sidebar-user', enabled: true, acknowledged: Object.fromEntries([...workspaceRecords(seed)].map(([key, record]) => [key, JSON.stringify(record)])), pending: {} };
+  let change;
+  const cloud = { preview: false, status: async () => ({ user: { uid: 'sidebar-user', email: 'sidebar@example.com', displayName: 'Sidebar User' } }),
+    watch: async () => ({}), unwatch: async () => ({}), onChange: callback => { change = callback; return () => {}; },
+    uploadWorkspace: async records => ({ uploaded: records.map(record => record.operationId), queued: true }) };
+  const app = await openWorkspace(seed, cloud); t.after(() => app.dom.window.close());
+  const { document, window } = app;
+  const account = () => document.querySelector('.sidebar-account');
+  assert.match(account().textContent, /sidebar@example.com/);
+  assert.match(account().textContent, /Sidebar User/);
+  document.querySelector('[data-page="journal"]').click();
+  for (const [fromCache, pending, expected] of [[false, false, 'Up to date'], [false, true, 'Changes pending'], [true, false, 'Offline']]) {
+    change({ kind: 'workspace', uid: 'sidebar-user', records: [], fromCache, pending });
+    await new Promise(resolve => setTimeout(resolve, 35));
+    assert.match(account().querySelector('[role="status"]').textContent, new RegExp(expected));
+    assert.equal(document.querySelector('#view').dataset.page, 'journal');
+  }
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
+  window.dispatchEvent(new window.Event('offline'));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(account().querySelector('[role="status"]').textContent, 'Offline');
+  assert.match(account().textContent, /sidebar@example.com/);
+  account().click();
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(document.querySelector('#view').dataset.page, 'settings');
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
 test('production sign-in stays local until first-sync confirmation is accepted', async t => {
   const seed = initialState();
   seed.quests.push({ id: 'personal-draft', title: 'A synthetic personal draft', target: 25, focus: 0, completed: null });

@@ -1,5 +1,6 @@
 import React from "react";
 import { WorkspaceRegion } from "./components/WorkspaceRegion";
+import { SidebarAccount } from "./components/SidebarAccount";
 
 // Stable shell: existing styles, IDs and desktop controls are preserved.
 export function WorkspaceShell() {
@@ -165,6 +166,7 @@ export function WorkspaceShell() {
           className="sidebar-progress"
           aria-label="Today at a glance"
         />
+        <SidebarAccount />
       </aside>
       <main>
         <header className={"top"}>
