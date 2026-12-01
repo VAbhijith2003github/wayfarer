@@ -7,6 +7,7 @@ const { workspaceRecords } = require('../src/domain/workspace-sync');
 
 async function openWorkspace(seed = initialState(), cloud = null) {
   let saved = structuredClone(seed);
+  let timerToggle;
   const errors = [], console = new VirtualConsole();
   console.on('jsdomError', error => { if (!/Not implemented: (Window's scrollTo|HTMLCanvasElement)/.test(error.message)) errors.push(error); });
   console.on('error', (...args) => errors.push(new Error(args.join(' '))));
@@ -28,13 +29,13 @@ async function openWorkspace(seed = initialState(), cloud = null) {
       window.wayfarerPower = { pending: async () => null, onSleepPause: noop, acknowledge: noop };
       window.wayfarerWindow = { control: noop, onMaximized: noop, onStopAlarm: noop, onOpenPopout: noop, trayState: noop, trayAlarm: noop };
       window.wayfarerNotifications = { show: async () => true, onOpenCentre: noop, onOpenOverview: noop };
-      window.wayfarerTimer = { update: noop, onToggle: noop, onVisibility: noop, toggle: noop, dismiss: noop };
+      window.wayfarerTimer = { update: noop, onToggle: callback => { timerToggle = callback; }, onVisibility: noop, toggle: noop, dismiss: noop };
       if (cloud) window.wayfarerCloudAccount = cloud;
     }
   });
   await new Promise(resolve => dom.window.addEventListener('load', resolve, { once: true }));
   await new Promise(resolve => setTimeout(resolve, 40));
-  return { dom, window: dom.window, document: dom.window.document, errors, saved: () => saved };
+  return { dom, window: dom.window, document: dom.window.document, errors, saved: () => saved, toggleTimer: expected => timerToggle(expected) };
 }
 
 test('React preserves every workspace route, desktop shell, and safe dialog defaults', async t => {
@@ -341,6 +342,63 @@ test('offline React edits reach the SDK queue and reconnect does not recreate he
   app.window.dispatchEvent(new app.window.Event('online'));
   await new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(watches, 1); assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('cloud-enabled offline timers start, pause and log once without a server round trip', async t => {
+  for (const cachedOffline of [false, true]) {
+    const seed = initialState();
+    seed.quests.push({ id: 'offline-focus', title: 'Offline focus fixture', target: 25, focus: 0, completed: null });
+    seed.cloudWorkspaceSync = { uid: 'test-user', enabled: true, acknowledged: Object.fromEntries([...workspaceRecords(seed)].map(([key, record]) => [key, JSON.stringify(record)])), pending: {} };
+    const batches = []; let commands = 0, change;
+    const cloud = { preview: false, device: 'A', status: async () => ({ user: { uid: 'test-user', email: 'fixture@example.com' } }),
+      watch: async () => ({}), unwatch: async () => ({}), onChange: callback => { change = callback; return () => {}; },
+      getLiveTimer: async () => ({ timer: null, version: null }),
+      commandLiveTimer: async command => { commands++; return { ...require('../src/domain/live-timer').liveTimerTransition({ timer: null }, 'start', command, Date.now(), () => 'reconnected-timer'), version: 'online-version' }; },
+      uploadWorkspace: async records => { batches.push(...records); return { uploaded: records.map(record => record.operationId), queued: true }; } };
+    const app = await openWorkspace(seed, cloud); t.after(() => app.dom.window.close());
+    const { window, document } = app, ctx = window.wayfarerWorkspace;
+    if (cachedOffline) {
+      change({ kind: 'workspace', uid: 'test-user', records: [], fromCache: true });
+      await new Promise(resolve => setTimeout(resolve, 30));
+    } else {
+      Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
+      window.dispatchEvent(new window.Event('offline'));
+    }
+    document.querySelector('[data-action="focus"][data-id="offline-focus"]').click();
+    assert.equal(app.saved().timer?.quest, 'offline-focus');
+    assert.equal(Boolean(app.saved().timer?.shared), false);
+    ctx.state.timer.started -= 5000;
+    document.querySelector('[data-action="pause"]').click();
+    const history = app.saved().sessions.filter(session => session.quest === 'offline-focus');
+    assert.equal(history.length, 1); assert.ok(history[0].duration >= 5000);
+    document.querySelector('[data-action="stop"]').click();
+    const offer = ctx.breakOffer();
+    app.toggleTimer({ breakReady: true, created: offer.created });
+    assert.equal(app.saved().timer?.mode, 'rest');
+    assert.equal(Boolean(app.saved().timer?.shared), false);
+    app.toggleTimer({ ...app.saved().timer });
+    assert.equal(app.saved().timer.started, null);
+    Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: true });
+    window.dispatchEvent(new window.Event('online'));
+    change({ kind: 'workspace', uid: 'test-user', records: [], fromCache: false });
+    change({ kind: 'timer', uid: 'test-user' });
+    await new Promise(resolve => setTimeout(resolve, 80));
+    assert.equal(app.saved().timer.started, null);
+    document.querySelector('[data-action="resume"]').click();
+    assert.ok(app.saved().timer.started); assert.equal(commands, 0);
+    document.querySelector('[data-action="pause"]').click();
+    document.querySelector('[data-action="stop"]').click();
+    await new Promise(resolve => setTimeout(resolve, 300));
+    assert.equal(app.saved().timer, null);
+    const uploaded = batches.filter(record => record.kind === 'session');
+    assert.ok(uploaded.some(record => record.data.value.start === history[0].start));
+    assert.equal(app.saved().sessions.filter(session => session.start === history[0].start).length, 1);
+    document.querySelector('[data-action="rest"]').click();
+    await new Promise(resolve => setTimeout(resolve, 40));
+    // Reconnected starts return to the shared timer path.
+    assert.equal(commands, 1);
+    assert.deepEqual(app.errors.map(error => error.message), []);
+  }
 });
 
 test('account form handles SDK exceptions and successful sign-in without storing the password', async t => {

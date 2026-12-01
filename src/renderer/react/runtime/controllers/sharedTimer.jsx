@@ -28,6 +28,9 @@ export function installSharedTimer(ctx) {
     cloudLiveEnabled: {
       get: () => cloudLiveEnabled,
     },
+    useLocalTimer: {
+      get: () => useLocalTimer,
+    },
     receiveLiveTimer: {
       get: () => receiveLiveTimer,
     },
@@ -50,6 +53,14 @@ export function installSharedTimer(ctx) {
         ctx.state.cloudWorkspaceSync.uid === ctx.cloudAccountUser.uid &&
         !ctx.restoringBackup,
     );
+  // Offline starts use the existing durable local timer and workspace outbox.
+  // Keep that session local after reconnecting so its intervals are never
+  // counted again as shared timer segments.
+  const useLocalTimer = () =>
+    !ctx.state.timer?.shared &&
+    (Boolean(ctx.state.timer) ||
+      navigator.onLine === false ||
+      ["offline", "disconnected", "quota"].includes(ctx.cloudConnection));
   async function receiveLiveTimer(snapshot, workspace, uid) {
     if (
       ctx.state !== workspace ||
@@ -119,7 +130,7 @@ export function installSharedTimer(ctx) {
     }
   }
   async function syncLiveTimer() {
-    if (!ctx.cloudLiveEnabled()) return;
+    if (!ctx.cloudLiveEnabled() || navigator.onLine === false) return;
     if (ctx.cloudLiveBusy || ctx.cloudLiveApplying) {
       ctx.cloudLiveRequested = true;
       return;
@@ -339,6 +350,7 @@ export function installSharedTimer(ctx) {
         !["focus", "rest", "pause", "resume", "stop"].includes(action)
       )
         return;
+      if (["focus", "rest"].includes(action) && ctx.useLocalTimer()) return;
       if (!ctx.cloudLiveEnabled()) {
         if (ctx.state.timer?.shared) {
           event.preventDefault();

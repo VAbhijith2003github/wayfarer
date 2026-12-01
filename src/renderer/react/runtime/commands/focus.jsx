@@ -3,6 +3,8 @@ export function createCommands(ctx) {
   function startOverviewTimer(quest, mode, now) {
     if (!ctx.start(ctx.state, quest, mode, now)) return false;
     ctx.pendingBreak = null;
+    if (ctx.cloudLiveEnabled() && ctx.useLocalTimer())
+      ctx.notify("Running on this device. Focus history syncs when connected.");
     return true;
   }
   function syncPopup(reopen = false) {

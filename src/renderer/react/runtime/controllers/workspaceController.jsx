@@ -1906,7 +1906,7 @@ export function installWorkspaceController(ctx) {
         ((timer?.shared &&
           timer.started === expected.started &&
           timer.created === expected.created) ||
-          expected.breakReady)
+          (expected.breakReady && !ctx.useLocalTimer()))
       ) {
         ctx.runSharedTimerAction(
           expected.breakReady
