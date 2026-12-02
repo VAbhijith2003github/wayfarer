@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/images/banner.svg" alt="Wayfarer â€” your day, brought together. An illustrated focus timer and daily plan." width="100%"></p>
 
 <h1 align="center">Wayfarer Â· Desktop</h1>
-<p align="center">A personal Windows workspace for plans, focused work, and the little things that add up.</p>
+<p align="center">A personal workspace for Windows and an Android mobile preview, for plans, focused work, and the little things that add up.</p>
 
 <p align="center">
   <a href="https://github.com/VAbhijith2003github/wayfarer/actions/workflows/test.yml"><img src="https://github.com/VAbhijith2003github/wayfarer/actions/workflows/test.yml/badge.svg" alt="Desktop test status"></a>
@@ -101,6 +101,19 @@ npm test
 
 The suite covers planning, recurrence, history, backups, cloud conflicts, shared timers, sleep recovery, and authentication handoffs. [View GitHub Actions results](https://github.com/VAbhijith2003github/wayfarer/actions/workflows/test.yml).
 
+## Android mobile preview
+
+The React Native / Expo app lives in [`mobile/`](mobile/README.md). It preserves the desktop sections and save format with layouts designed for phones. Use the synthetic demo or the configured test account; keep personal saves out of the preview.
+
+```sh
+cd mobile
+npm ci
+npm test
+npx expo start --go --lan --port 8083
+```
+
+Scan the QR code with SDK 58 compatible Expo Go on Android. The browser preview is for interface checks; native notifications, background behavior and physical-device acceptance still need testing. [Mobile features and limitations](mobile/MOBILE-PARITY.md).
+
 ## Cloud, with clear boundaries
 
 Cloud sync supports **tasks, projects, recurring schedules, journals, habits, commitments, completion, XP, and focus history**.
@@ -140,6 +153,7 @@ wayfarer/
 │   ├── renderer/      Pages, features, styles and React components
 │   ├── assets/        Icons, images, fonts and audio
 │   └── config/        Public Firebase configuration and preview rules
+├── mobile/            Android-first React Native / Expo preview
 ├── tests/             Automated domain, cloud, UI and build checks
 ├── scripts/           Build and test entry points
 ├── docs/              Guides and architecture notes
@@ -165,7 +179,7 @@ wayfarer/
 
 | Repository | Purpose |
 | :--- | :--- |
-| **[wayfarer](https://github.com/VAbhijith2003github/wayfarer)** | Desktop workspace, local data, timers, and sync client |
+| **[wayfarer](https://github.com/VAbhijith2003github/wayfarer)** | Desktop and mobile workspaces, local data, timers, and sync clients |
 | **[wayfarer-website](https://github.com/VAbhijith2003github/wayfarer-website)** | Product website, downloads, and hosted sign-in backend |
 
 ---
