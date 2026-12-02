@@ -15,7 +15,7 @@ export function ProjectFocusChart(props) {
   );
   for (const task of report.tasks) {
     const key = names.has(task.project) ? task.project : null;
-    projects.set(key, [projects.get(key) ?? 0, task.duration]);
+    projects.set(key, (projects.get(key) ?? 0) + task.duration);
   }
   const slices = [...projects].sort((a, b) => b[1] - a[1]);
   const colors = [
@@ -34,7 +34,7 @@ export function ProjectFocusChart(props) {
     const color = colors[index % colors.length];
     const name = names.get(id) ?? "Unassigned";
     const arc = (
-      <>
+      <React.Fragment key={id ?? 'unassigned'}>
         <circle
           cx={"60"}
           cy={"60"}
@@ -54,7 +54,7 @@ export function ProjectFocusChart(props) {
             {ctx.durationLabel(time)}
           </title>
         </circle>
-      </>
+      </React.Fragment>
     );
     offset += share;
     return {

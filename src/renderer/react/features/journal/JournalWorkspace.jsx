@@ -91,13 +91,14 @@ export function JournalWorkspace(props) {
                   </>
                 ) : (
                   <>
+                    <button type="button" className="primary" data-journal="save" disabled={!ctx.journalHasChanges()}>Save journal</button>
                     <button type={"button"} data-journal={"fullscreen"}>
                       {"\n            "}
                       <span className={"journal-fullscreen-enter"}>
                         {"Full screen"}
                       </span>
                       <span className={"journal-fullscreen-exit"}>
-                        {"Save and exit"}
+                        {"Exit full screen"}
                       </span>
                       {"\n          "}
                     </button>
@@ -144,7 +145,7 @@ export function JournalWorkspace(props) {
             {"\n        "}
             <div className={"journal-page-bottom"}>
               <span id={"journal-save-state"} role={"status"}>
-                {template ? "Template draft" : "Saved on this device"}
+                {template ? "Template draft" : ctx.journalSaveStatus()}
               </span>
               {"\n          "}
               {template ? (

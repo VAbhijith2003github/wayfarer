@@ -1,4 +1,5 @@
 import React from "react";
+import { journalTaskDone } from "../../../../domain/journal-task-status";
 import * as Views from "../../features/journal";
 export function installJournal(ctx) {
   Object.defineProperties(ctx, {
@@ -177,12 +178,47 @@ export function installJournal(ctx) {
   let journalTemplateDraft;
   const journalDocumentKey = () =>
     ctx.journalTemplateDraft ? "reflection-template" : ctx.journalDay;
-  const journalDocumentTitle = () =>
-    ctx.journalTemplateDraft?.title ??
-    ctx.state.journalTitles?.[ctx.journalDay] ??
-    "";
-  const journalDocumentBlocks = () =>
-    ctx.journalTemplateDraft?.blocks ?? ctx.journalBlocks(ctx.journalDay);
+  const draftStores = new WeakMap();
+  const committedDocument = day => ({title:ctx.state.journalTitles?.[day] ?? '',blocks:ctx.journalBlocks(day)});
+  const documentSignature = doc => JSON.stringify([doc.title,doc.blocks]);
+  function journalDraft() {
+    let owners=draftStores.get(ctx.state);if(!owners){owners=new Map();draftStores.set(ctx.state,owners);}
+    const owner=ctx.state.cloudWorkspaceSync?.uid || 'local';
+    if(!owners.has(owner))owners.set(owner,new Map());const drafts=owners.get(owner),day=ctx.journalDay;
+    const committed=committedDocument(day),base=documentSignature(committed);
+    let draft=drafts.get(day);
+    if(draft && draft.base!==base && documentSignature(draft)===draft.base)draft=null;
+    if(!draft){
+      const key='wayfarer-journal-draft-v1:'+owner+':'+day;
+      draft={...structuredClone(committed),base,key,cached:false};
+      try{const saved=JSON.parse(localStorage.getItem(key));if(saved?.version===1&&typeof saved.title==='string'&&Array.isArray(saved.blocks)&&saved.blocks.every(b=>b&&typeof b.id==='string'&&typeof b.type==='string'))draft={...saved,key,cached:true};}catch{}
+      drafts.set(day,draft);
+    }
+    return draft;
+  }
+  const journalDocumentTitle = () => ctx.journalTemplateDraft?.title ?? journalDraft().title;
+  const journalDocumentBlocks = () => ctx.journalTemplateDraft?.blocks ?? journalDraft().blocks;
+  ctx.journalHasChanges = () => documentSignature(journalDraft())!==journalDraft().base;
+  ctx.journalSaveStatus = () => ctx.journalHasChanges() ? 'Local draft · click Save journal' : 'Saved on this device';
+  ctx.saveJournalPage = () => {
+    const draft=journalDraft(),day=ctx.journalDay;
+    if(!ctx.journalHasChanges())return true;
+    const previous={titles:ctx.state.journalTitles,blocks:ctx.state.journalBlocks,journal:ctx.state.journal,sync:structuredClone(ctx.state.cloudWorkspaceSync)};
+    ctx.state.journalTitles={...previous.titles,[day]:draft.title};
+    ctx.state.journalBlocks={...previous.blocks,[day]:structuredClone(draft.blocks)};
+    ctx.state.journal={...previous.journal,[day]:draft.blocks.map(b=>b.text||'').join('\n')};
+    if(!ctx.save()){
+      ctx.state.journalTitles=previous.titles;ctx.state.journalBlocks=previous.blocks;ctx.state.journal=previous.journal;ctx.state.cloudWorkspaceSync=previous.sync;
+      const status=document.querySelector('#journal-save-state');if(status)status.textContent='Could not save · draft retained';return false;
+    }
+    draft.base=documentSignature(draft);draft.cached=false;
+    try{localStorage.removeItem(draft.key);}catch{}
+    ctx.persistJournalPage();ctx.render();return true;
+  };
+  ctx.lifecycle.listen(window,'beforeunload',event=>{
+    const owners=draftStores.get(ctx.state);
+    if(owners&&[...owners.values()].some(drafts=>[...drafts.values()].some(d=>!d.cached&&documentSignature(d)!==d.base))){event.preventDefault();event.returnValue='';}
+  });
   function journalBlocks(day) {
     return (
       ctx.state.journalBlocks?.[day] ??
@@ -198,11 +234,7 @@ export function installJournal(ctx) {
     );
   }
   function editableBlocks() {
-    if (ctx.journalTemplateDraft) return ctx.journalTemplateDraft.blocks;
-    ctx.state.journalBlocks ??= {};
-    return (ctx.state.journalBlocks[ctx.journalDay] ??= ctx.journalBlocks(
-      ctx.journalDay,
-    ));
+    return ctx.journalTemplateDraft ? ctx.journalTemplateDraft.blocks : journalDraft().blocks;
   }
   const journalControl = (action, label, key = "", accessible = label) => (
     <>
@@ -400,15 +432,17 @@ export function installJournal(ctx) {
         .map((session) => session.quest),
     );
     const committed = new Set(ctx.state.days[date]?.quests ?? []);
-    const finished = new Set(completed.map((task) => task.id));
+    const completedToday = new Set(completed.map((task) => task.id));
     const tasks = ctx.state.quests.filter(
       (task) =>
         !task.deletedAt &&
         (worked.has(task.id) ||
           committed.has(task.id) ||
           task.plannedDate === date ||
-          finished.has(task.id)),
+          completedToday.has(task.id)),
     );
+    const finished = new Set(tasks.filter(task => journalTaskDone(ctx.state, task, date)).map(task => task.id));
+    const completedCount = finished.size;
     const projects = new Map();
     for (const task of report.tasks) {
       const name =
@@ -417,15 +451,15 @@ export function installJournal(ctx) {
     }
     const habits = ctx.state.habitMonths?.[date.slice(0, 7)] ?? [];
     const checked = habits.filter((habit) => habit.checked?.[date]).length;
-    const open = tasks.length - completed.length;
+    const open = tasks.length - completedCount;
     return {
       id: ctx.id(),
       type: "snapshot",
-      text: `Logged ${ctx.durationLabel(focused)} of focus, finished ${completed.length} of ${tasks.length} tasks, and checked in on ${checked} of ${habits.length} habits. ${open ? open + " tasks were unfinished that day." : tasks.length ? "All listed tasks were finished." : "No tasks were recorded for this day."}`,
+      text: `Logged ${ctx.durationLabel(focused)} of focus, finished ${completedCount} of ${tasks.length} tasks, and checked in on ${checked} of ${habits.length} habits. ${open ? open + " tasks were unfinished that day." : tasks.length ? "All listed tasks were finished." : "No tasks were recorded for this day."}`,
       snapshot: {
         date,
         focus: ctx.durationLabel(focused),
-        completed: completed.length,
+        completed: completedCount,
         tasks: tasks.length,
         pledge: pledged ? ctx.percent(focused, pledged) : "No pledge",
         habits: `${checked} / ${habits.length}`,
@@ -484,8 +518,7 @@ export function installJournal(ctx) {
         blocks,
       });
     else {
-      ctx.state.journalBlocks ??= {};
-      ctx.state.journalBlocks[ctx.journalDay] = blocks;
+      journalDraft().blocks = blocks;
       ctx.setJournalDocumentTitle(title);
     }
     ctx.removedJournalBlock = removed;
@@ -513,14 +546,13 @@ export function installJournal(ctx) {
       ctx.journalHistory.redo.length = 0;
       ctx.journalHistory.current = revision;
     }
-    const ok = ctx.journalTemplateDraft || ctx.save();
-    const status = document.querySelector("#journal-save-state");
-    if (status)
-      status.textContent = ctx.journalTemplateDraft
-        ? "Template draft"
-        : ok
-          ? "Saved on this device"
-          : "Could not save";
+    const dirty=!ctx.journalTemplateDraft&&documentSignature(journalDraft())!==journalDraft().base;
+    const status=document.querySelector('#journal-save-state');
+    let cached=true;
+    if(!ctx.journalTemplateDraft){const d=journalDraft();try{if(dirty)localStorage.setItem(d.key,JSON.stringify({version:1,title:d.title,blocks:d.blocks,base:d.base}));else localStorage.removeItem(d.key);d.cached=dirty;}catch{d.cached=false;cached=false;}}
+    if(status)status.textContent=ctx.journalTemplateDraft?'Template draft':dirty?(cached?'Draft saved locally · click Save journal':'Draft in memory · save before closing'):'Saved on this device';
+    const saveButton=document.querySelector('[data-journal="save"]');if(saveButton)saveButton.disabled=!dirty;
+    const ok=true;
     const words = document.querySelector("#journal-word-count");
     if (words) words.textContent = ctx.journalWordCount() + " words";
     return ok;
@@ -645,6 +677,7 @@ export function installJournal(ctx) {
     const dayControl = event.target.closest("[data-journal]");
     if (dayControl) {
       const { journal: action, key } = dayControl.dataset;
+      if(action === "save"){ctx.saveJournalPage();return;}
       if (action === "fullscreen") {
         ctx.closeJournalMenu();
         const leaving = document.fullscreenElement === ctx.boardView;
@@ -845,12 +878,9 @@ export function installJournal(ctx) {
   });
   function setJournalDocumentTitle(title) {
     if (ctx.journalTemplateDraft) ctx.journalTemplateDraft.title = title;
-    else {
-      ctx.state.journalTitles ??= {};
-      if (title) ctx.state.journalTitles[ctx.journalDay] = title;
-      else delete ctx.state.journalTitles[ctx.journalDay];
-    }
+    else journalDraft().title = title;
   }
+
   ctx.lifecycle.listen(ctx.boardView, "input", (event) => {
     const editor = event.target.closest("[data-block-text]");
     if (editor) {
@@ -898,6 +928,7 @@ export function installJournal(ctx) {
     );
   });
   ctx.lifecycle.listen(ctx.boardView, "keydown", (event) => {
+    if(ctx.page==="journal"&&(event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="s"&&!ctx.journalTemplateDraft){event.preventDefault();ctx.saveJournalPage();return;}
     const key = event.key.toLowerCase();
     const picker = event.target.closest(".journal-template-menu[open]");
     if (key === "escape" && picker) {

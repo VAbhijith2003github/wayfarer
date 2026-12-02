@@ -8,7 +8,7 @@ const paused = message => Object.assign(Error(message + ' Your changes remain sa
 
 // Shared by every profile on this computer. This is a conservative traffic
 // allowance, not Google's billing meter or a project-wide quota guarantee.
-function createCloudSafety({ directory, projectId, now = Date.now, readLimit = 5000, writeLimit = 2000, burstLimit = 60 } = {}) {
+function createCloudSafety({ directory, projectId, now = Date.now, readLimit = 5000, writeLimit = 2000, burstLimit = 120 } = {}) {
   const file = directory && path.join(directory, createHash('sha256').update(projectId).digest('hex').slice(0, 24) + '.json');
   let memory;
   function change(update) {

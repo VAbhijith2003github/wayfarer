@@ -5,7 +5,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const { initialState } = require('../src/domain/game');
 const { workspaceRecords } = require('../src/domain/workspace-sync');
 
-async function openWorkspace(seed = initialState(), cloud = null) {
+async function openWorkspace(seed = initialState(), cloud = null, recovery = new Map()) {
   let saved = structuredClone(seed);
   let timerToggle;
   const errors = [], console = new VirtualConsole();
@@ -16,6 +16,7 @@ async function openWorkspace(seed = initialState(), cloud = null) {
     runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true, virtualConsole: console,
     beforeParse(window) {
       window.structuredClone = structuredClone;
+      Object.defineProperty(window,'localStorage',{value:{getItem:key=>recovery.get(key)??null,setItem:(key,value)=>recovery.set(key,value),removeItem:key=>recovery.delete(key)}});
       window.scrollTo = noop;
       window.matchMedia = () => ({ matches: false, addEventListener: noop, removeEventListener: noop });
       window.ResizeObserver = class { observe() {} disconnect() {} unobserve() {} };
@@ -239,6 +240,8 @@ test('React preserves journal editing, alarm repeat controls and settings select
   for (const value of ['React journal', 'Updated React journal']) {
     title.value = value; title.dispatchEvent(new window.Event('input', { bubbles: true }));
   }
+  assert.equal(app.saved().journalTitles?.[window.wayfarerWorkspace.journalDay], undefined);
+  document.querySelector('[data-journal="save"]').click();
   assert.ok(Object.values(app.saved().journalTitles).includes('Updated React journal'));
   assert.ok([...document.querySelectorAll('.calendar-preview')].some(cell => cell.textContent === 'Updated React journal'));
   document.querySelector('[data-page="clock-tools"]').click();
@@ -567,6 +570,82 @@ test('journal snapshot sums project focus and displays broken legacy times witho
   assert.deepEqual(app.errors.map(error => error.message), []);
 });
 
+test('deleting and inserting a journal snapshot captures newly completed tasks while restore preserves the original', async t => {
+  const { dateKey, complete } = require('../src/domain/game');
+  const now = Date.now(), date = dateKey(now);
+  const seed = initialState();
+  seed.quests.push({ id: 'snapshot-task', title: 'Snapshot completion check', target: 25, focus: 0, completed: null, plannedDate: date });
+  const app = await openWorkspace(seed); t.after(() => app.dom.window.close());
+  const { document, window } = app, ctx = window.wayfarerWorkspace;
+  ctx.page = 'journal'; ctx.journalDay = date; ctx.render();
+  const insert = () => document.querySelector('[data-editor="day-snapshot"]').click();
+  const remove = () => {
+    document.querySelector('.document-kind-snapshot [data-editor="menu"]').click();
+    document.querySelector('[data-editor="remove"]').click();
+  };
+  insert();
+  const original = ctx.journalDocumentBlocks().find(block => block.type === 'snapshot');
+  assert.equal(original.snapshot.completed, 0);
+  complete(ctx.state, ctx.state.quests.find(task => task.id === 'snapshot-task'), now);
+  ctx.save(); ctx.render();
+  assert.equal(original.snapshot.completed, 0);
+  remove();
+  document.querySelector('[data-editor="restore"]').click();
+  assert.equal(ctx.journalDocumentBlocks().find(block => block.type === 'snapshot').snapshot.completed, 0);
+  remove(); insert();
+  const refreshed = ctx.journalDocumentBlocks().find(block => block.type === 'snapshot');
+  assert.notEqual(refreshed.id, original.id);
+  assert.equal(refreshed.snapshot.completed, 1);
+  assert.equal(refreshed.snapshot.taskList[0].done, true);
+  assert.match(document.querySelector('.journal-snapshot-card').textContent, /Done.*Snapshot completion check/s);
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('journal drafts stay local across background saves and recover after reopening', async t => {
+  const date = require('../src/domain/game').dateKey(Date.now()), seed = initialState(), recovery = new Map();
+  seed.journal = { [date]: 'Original entry' };
+  seed.journalTitles = { [date]: 'Original title' };
+  const app = await openWorkspace(seed, null, recovery); t.after(() => app.dom.window.close());
+  const { document, window } = app, ctx = window.wayfarerWorkspace;
+  ctx.page = 'journal'; ctx.journalDay = date; ctx.render();
+  let events = 0; window.addEventListener('wayfarer-state-saved', () => events++);
+  const title = document.querySelector('#journal-page-title'); title.value = 'Draft title'; title.dispatchEvent(new window.Event('input', { bubbles: true }));
+  const editor = document.querySelector('[data-block-text]'); editor.textContent = 'Draft words'; editor.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.equal(events, 0);
+  assert.equal(ctx.state.journal[date], 'Original entry');
+  ctx.save();
+  assert.equal(app.saved().journalTitles[date], 'Original title');
+  assert.equal(app.saved().journal[date], 'Original entry');
+  assert.equal(recovery.size, 1);
+  const reopened = await openWorkspace(app.saved(), null, recovery); t.after(() => reopened.dom.window.close());
+  const next = reopened.window.wayfarerWorkspace; next.page = 'journal'; next.journalDay = date; next.render();
+  assert.equal(reopened.document.querySelector('#journal-page-title').value, 'Draft title');
+  assert.match(reopened.document.querySelector('[data-block-text]').textContent, /Draft words/);
+  const originalSave = reopened.window.wayfarerProgress.save; reopened.window.wayfarerProgress.save = () => false;
+  reopened.document.querySelector('[data-journal="save"]').click();
+  assert.equal(next.state.journal[date], 'Original entry');
+  assert.match(reopened.document.querySelector('#journal-save-state').textContent, /Could not save/);
+  assert.equal(recovery.size, 1);
+  reopened.window.wayfarerProgress.save = originalSave;
+  reopened.document.querySelector('#journal-page-title').dispatchEvent(new reopened.window.KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }));
+  assert.equal(reopened.saved().journalTitles[date], 'Draft title');
+  assert.equal(reopened.saved().journal[date], 'Draft words');
+  assert.equal(recovery.size, 0);
+  assert.deepEqual([...app.errors, ...reopened.errors].map(error => error.message), []);
+});
+
+test('journal snapshot counts previously completed and historically finished listed tasks', async t => {
+  const date = '2026-12-02', seed = initialState();
+  seed.quests.push({ id:'planning',title:'Planning',target:25,focus:0,completed:+new Date('2026-12-01T11:00:00') },
+    { id:'later',title:'Completed later',target:25,focus:0,completed:+new Date('2026-12-03T11:00:00') });
+  seed.days[date] = { due:+new Date('2026-12-02T06:00:00'),quests:['planning','later'],settled:true,outcomes:[{id:'planning',finished:true},{id:'later',finished:false}] };
+  const app = await openWorkspace(seed); t.after(() => app.dom.window.close());
+  const snapshot = app.window.wayfarerWorkspace.makeJournalSnapshot(date).snapshot;
+  assert.equal(snapshot.completed,1);
+  assert.equal(snapshot.tasks,2);
+  assert.deepEqual(Array.from(snapshot.taskList,task=>task.done),[true,false]);
+});
+
 test('journal date changes display the correct title after editing another day', async t => {
   const { dateKey } = require('../src/domain/game');
   const today = dateKey(Date.now()), prior = dateKey(new Date(new Date().setDate(new Date().getDate() - 1)));
@@ -584,6 +663,11 @@ test('journal date changes display the correct title after editing another day',
   priorTitle.value = 'Edited prior'; priorTitle.dispatchEvent(new window.Event('input', { bubbles: true }));
   document.querySelector('[data-journal="today"]').click();
   assert.equal(document.querySelector('#journal-page-title').value, 'Edited today');
+  assert.equal(app.saved().journalTitles[prior], 'Prior title');
+  assert.equal(app.saved().journalTitles[today], 'Today title');
+  document.querySelector('[data-journal="save"]').click();
+  document.querySelector(`[data-journal="open"][data-key="${prior}"]`).click();
+  document.querySelector('[data-journal="save"]').click();
   assert.equal(app.saved().journalTitles[prior], 'Edited prior');
   assert.equal(app.saved().journalTitles[today], 'Edited today');
   assert.deepEqual(app.errors.map(error => error.message), []);
@@ -605,7 +689,7 @@ test('habit month picker follows navigation after a manually chosen month', asyn
   assert.deepEqual(app.errors.map(error => error.message), []);
 });
 
-test('journal autosave preserves the text node and caret while typing', async t => {
+test('journal recovery draft preserves the text node and caret while typing', async t => {
   const app = await openWorkspace(); t.after(() => app.dom.window.close());
   const { document, window } = app;
   document.querySelector('[data-page="journal"]').click();
@@ -651,6 +735,7 @@ test('journal calendar previews do not duplicate as the title changes', async t 
     const title = document.querySelector('#journal-page-title');
     title.value = value; title.dispatchEvent(new window.Event('input', { bubbles: true }));
     await new Promise(resolve => setTimeout(resolve, 5));
+    document.querySelector('[data-journal="save"]').click();
     const cell = document.querySelector(`.calendar-day[data-key="${today}"]`);
     assert.equal(cell.querySelectorAll('.calendar-number').length, 1);
     assert.equal(cell.querySelectorAll('.calendar-preview').length, 1);
@@ -899,4 +984,36 @@ test('signing into another account never uploads a workspace bound to the previo
   assert.equal(app.document.querySelector('[data-cloud-task="sync"]'), null);
   assert.match(app.document.querySelector('#cloud-task-sync-status').textContent, /another account/);
   assert.equal(app.saved().quests[0].title, 'College-only draft');
+});
+
+test('project focus chart sums repeated projects and unassigned history into finite durations and shares', async t => {
+  const seed = initialState(), now = Date.now(), minute = 60000;
+  seed.projects.push({id:'chart-design',name:'Design'},{id:'chart-empty',name:'No focus project'});
+  seed.quests.push(...['a','b','c','d'].map(id=>({id:'chart-'+id,title:'Chart '+id,target:25,focus:0,completed:null,project:id==='a'||id==='b'?'chart-design':null})));
+  seed.sessions.push(
+    {quest:'chart-a',project:'chart-design',mode:'focus',start:now-4*60*minute,duration:60*minute},
+    {quest:'chart-b',project:'chart-design',mode:'focus',start:now-3*60*minute,duration:30*minute},
+    {quest:'chart-c',project:null,mode:'focus',start:now-2*60*minute,duration:15*minute},
+    {quest:'chart-d',project:'removed-project',mode:'focus',start:now-60*minute,duration:15*minute},
+  );
+  const app=await openWorkspace(seed);t.after(()=>app.dom.window.close());
+  const {document,window}=app;
+  document.querySelector('[data-page="history"]').click();await new Promise(resolve=>setTimeout(resolve,15));
+  const chart=()=>document.querySelector('.project-focus-chart');
+  const rows=[...chart().querySelectorAll('li')];
+  assert.equal(rows.length,2);
+  const design=rows.find(row=>row.querySelector('span').textContent==='Design'), unassigned=rows.find(row=>row.querySelector('span').textContent==='Unassigned');
+  assert.match(design.querySelector('strong').textContent,/1h\s*30m/);assert.equal(design.querySelector('small').textContent,'75%');
+  assert.match(unassigned.querySelector('strong').textContent,/30m/);assert.equal(unassigned.querySelector('small').textContent,'25%');
+  assert.doesNotMatch(chart().textContent,/NaN|Infinity/);
+  const circles=[...chart().querySelectorAll('.project-donut circle')];
+  assert.equal(circles.reduce((sum,circle)=>sum+Number(circle.getAttribute('stroke-dasharray').split(' ')[0]),0),100);
+  for(const circle of circles) assert.ok(Number.isFinite(Number(circle.getAttribute('stroke-dashoffset'))));
+  const filter=document.querySelector('[data-report="project"]');
+  filter.value='chart-design';filter.dispatchEvent(new window.Event('change',{bubbles:true}));await new Promise(resolve=>setTimeout(resolve,15));
+  assert.equal(chart().querySelectorAll('li').length,1);assert.equal(chart().querySelector('li small').textContent,'100%');
+  filter.value='chart-empty';filter.dispatchEvent(new window.Event('change',{bubbles:true}));await new Promise(resolve=>setTimeout(resolve,15));
+  assert.equal(chart(),null);assert.match(document.querySelector('#view').textContent,/No focus time logged in this period/);
+  assert.deepEqual(app.saved().sessions,seed.sessions);
+  assert.deepEqual(app.errors.map(error=>error.message),[]);
 });

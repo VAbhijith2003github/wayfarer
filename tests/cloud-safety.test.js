@@ -38,6 +38,18 @@ test('bursts pause before network access and only known unused query reads are r
   now += 60001; assert.equal(safety.reserve(1).reads, 3);
 });
 
+test('the default burst allows 120 operations per rolling minute without lifting daily limits', () => {
+  let now = 0;
+  const safety = createCloudSafety({ projectId: 'default-burst-fixture', now: () => now });
+  for (let i = 0; i < 120; i++) safety.reserve(1);
+  assert.equal(safety.check().reads, 120);
+  assert.throws(() => safety.reserve(1), { code: 'quota' });
+  now = 60000;
+  assert.equal(safety.reserve(1).reads, 121);
+  assert.throws(() => safety.reserve(5000), { code: 'quota' });
+  assert.throws(() => safety.reserve(0, 2001), { code: 'quota' });
+});
+
 test('unreadable or locked allowance fails closed instead of issuing cloud requests', t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'wayfarer-lock-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
