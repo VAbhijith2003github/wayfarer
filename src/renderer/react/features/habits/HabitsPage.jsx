@@ -52,12 +52,23 @@ export function HabitsPage(props) {
               </time>
             </span>
             {"\n          "}
-            <p id={"habit-month-summary"} className={"muted small"}>
-              {habits.length}
-              {" habits \xB7 "}
-              {ctx.habitTotal(info.key)}
-              {" check-ins"}
-            </p>
+            <div className="habit-summary-row">
+              <p id={"habit-month-summary"} className={"muted small"}>
+                {habits.length}
+                {" habits \xB7 "}
+                {ctx.habitTotal(info.key)}
+                {" check-ins"}
+              </p>
+              <span className="habit-help">
+                <span tabIndex={0} aria-label="How habit check-ins work" aria-describedby="habit-help-text" onMouseDown={(event) => event.preventDefault()}>ⓘ</span>
+                <span id="habit-help-text" className="habit-help-content muted small" role="tooltip">
+                  Completed +5 XP · Missed −5 XP at midnight.<br />
+                  {tableView
+                    ? "Check or uncheck a day in the table."
+                    : "Select a square to check or uncheck a day. Weeks run down each column."}
+                </span>
+              </span>
+            </div>
           </div>
           {"\n        "}
           <div className={"actions"}>
@@ -127,45 +138,21 @@ export function HabitsPage(props) {
             <button type={"button"} data-habit-action={"current"}>
               {"This month"}
             </button>
+            {previous.length ? (
+              <button type={"button"} data-habit-action={"copy"}>
+                {"Use last month\u2019s habits"}
+              </button>
+            ) : null}
+            <button type={"button"} className={"primary"} data-habit-action={"add"}>
+              {"\uFF0B Add habit"}
+            </button>
             {"\n        "}
           </div>
           {"\n      "}
         </div>
         {"\n      "}
-        <div className={"row between habit-month-tools"}>
-          <span className={"muted small"}>
-            {"Completed +5 XP \xB7 Missed \u22125 XP at midnight."}
-          </span>
-          {"\n        "}
-          <div className={"actions"}>
-            {previous.length ? (
-              <>
-                <button type={"button"} data-habit-action={"copy"}>
-                  {"Use last month\u2019s habits"}
-                </button>
-              </>
-            ) : (
-              ""
-            )}
-            {"\n          "}
-            <button
-              type={"button"}
-              className={"primary"}
-              data-habit-action={"add"}
-            >
-              {"\uFF0B Add habit"}
-            </button>
-          </div>
-        </div>
-        {"\n      "}
         <div className={"habit-view-window"}>
           <div className={"habit-view-body"}>
-            {"\n      "}
-            <p className={"habit-xp-note muted small"}>
-              {tableView
-                ? "Check or uncheck a day in the table."
-                : "Select a square to check or uncheck a day. Weeks run down each column."}
-            </p>
             {"\n      "}
             {habits.length ? (
               tableView ? (

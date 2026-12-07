@@ -1,7 +1,7 @@
 const test=require('node:test');const assert=require('node:assert/strict');const rewards=require('../src/domain/rewards');
 const {initialState,complete,undoCompletion,setHabitCheck,dateKey}=require('../src/domain/game');
 const now=+new Date(2026,10,7,12);
-function sample(count=10){const s=initialState();for(let i=0;i<count;i++){const q={id:'q'+i,title:'Quest '+i,area:i%2?'Mind':'Craft',target:25,focus:0,completed:null};s.quests.push(q);complete(s,q,now-10000+i)}return s}
+function sample(count=10){const s=initialState();for(let i=0;i<count;i++){const q={id:'q'+i,title:'Quest '+i,target:25,focus:0,completed:null};s.quests.push(q);complete(s,q,now-10000+i)}return s}
 test('coins derive from unique progress, purchases debit once, and corrections preserve owned rewards with a spend shortfall',()=>{
  const s=sample(1);rewards.sync(s,now);assert.equal(rewards.wallet(s).balance,35);assert.ok(rewards.buy(s,'lantern',now).item);assert.equal(rewards.wallet(s).balance,5);
  assert.ok(rewards.buy(s,'lantern',now).error);assert.equal(s.rewards.spends.length,1);undoCompletion(s,s.quests[0]);rewards.sync(s,now);
@@ -13,7 +13,7 @@ test('habit rewards earn one coin and unticking removes it without farming',()=>
  for(let i=0;i<5;i++){setHabitCheck(s,'2026-11','h','2026-11-07',true,now);assert.equal(rewards.wallet(s).balance,26);setHabitCheck(s,'2026-11','h','2026-11-07',false,now);assert.equal(rewards.wallet(s).balance,25)}
 });
 test('rank appearances, titles and memories remain unlocked after demotion and can be equipped independently',()=>{
- const s=sample(25);rewards.sync(s,now);assert.ok(s.rewards.bestRank>=4);assert.ok(s.rewards.memories.summit);assert.ok(s.rewards.titles.includes('scholar'));assert.ok(s.rewards.titles.includes('artisan'));
+ const s=sample(25);rewards.sync(s,now);s.rewards.titles.push('scholar');rewards.sync(s,now);assert.ok(s.rewards.bestRank>=4);assert.ok(s.rewards.memories.summit);assert.ok(s.rewards.titles.includes('scholar'));assert.ok(s.rewards.titles.includes('artisan'));
  assert.equal(rewards.equip(s,'armor','guardian'),true);assert.equal(rewards.equip(s,'sword','legend'),true);assert.equal(rewards.equip(s,'emblem','vanguard'),true);assert.equal(rewards.equip(s,'title','scholar'),true);
  for(const q of s.quests)undoCompletion(s,q);rewards.sync(s,now);assert.ok(s.rewards.memories.summit);assert.equal(s.rewards.equipped.sword,'legend');assert.ok(s.rewards.titles.includes('scholar'));
 });

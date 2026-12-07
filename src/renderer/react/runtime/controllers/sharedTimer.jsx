@@ -169,6 +169,7 @@ export function installSharedTimer(ctx) {
           version: timer.sharedVersion,
           operationId: ctx.id(),
           issuedAt: Date.now(),
+          project: timer.project ?? null,
         };
         const ended =
           await window.wayfarerCloudAccount.commandLiveTimer(command);
@@ -291,6 +292,7 @@ export function installSharedTimer(ctx) {
         operationId: ctx.id(),
         issuedAt: Date.now(),
       };
+      if (!starting) command.project = ctx.state.timer?.project ?? null;
       if (starting)
         Object.assign(command, {
           mode: action === "focus" ? "focus" : "rest",

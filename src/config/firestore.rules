@@ -15,6 +15,7 @@ service cloud.firestore {
           && request.resource.data.modifiedAt == request.time
           && request.resource.data.payload is string
           && request.resource.data.payload.size() < 800000;
+        allow delete: if owner(userId) && id.matches('area-[0-9a-f]+');
       }
       match /tasks/{id} {
         allow get: if owner(userId);

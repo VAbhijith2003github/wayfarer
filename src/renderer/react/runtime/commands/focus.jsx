@@ -113,6 +113,15 @@ export function createCommands(ctx) {
   }
   function drawFullscreenClock(display, remaining, duration) {
     const clock = ctx.$("#fullscreen-clock");
+    const pause = ctx.$("#fullscreen-pause");
+    const timer = ctx.state.timer;
+    pause.hidden = !timer;
+    if (timer) {
+      const label = timer.started == null ? "Resume" : "Pause";
+      pause.dataset.action = label.toLowerCase();
+      pause.setAttribute("aria-label", label + " timer");
+      pause.title = label + " timer";
+    }
     const mode = ctx.activeFullscreenTheme();
     if (mode === "flip") {
       if (

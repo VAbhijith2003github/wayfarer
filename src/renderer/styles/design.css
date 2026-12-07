@@ -180,7 +180,6 @@ h1{font-size:48px;line-height:1.08}h2{font-size:23px;line-height:1.25}h3{font-si
 .standing-card:after{content:"";width:138px;height:138px;border:1px solid var(--line);border-radius:50%;position:absolute;right:-60px;top:-60px;pointer-events:none}
 .standing-card h2{font-size:37px;margin:15px 0 20px}.standing-card progress{margin:15px 0 18px}.standing-card .standing-details{margin-top:auto;padding-top:18px}
 progress{height:5px;margin:12px 0;background:var(--control)}progress::-webkit-progress-bar{background:var(--control)}progress::-webkit-progress-value{background:var(--moss)}
-.areas{gap:12px;margin-top:22px}.area{padding:16px;background:var(--well);border-color:var(--line);border-radius:10px}.area strong{font-size:12px;font-weight:550}.area progress{height:4px;margin-top:16px}.area .gold{margin-right:5px}
 .quest{padding:15px 0}.quest-title{font-weight:600;font-size:12px;line-height:1.65}.quest .small{font-size:10px}.quest .actions button{font-size:10px;padding:5px 9px;min-height:28px}.quest-description{font-size:11px;line-height:1.75}
 .list{gap:2px;margin-top:15px}
 .kanban{gap:14px;margin-top:24px;align-items:stretch}.kanban-column{background:color-mix(in srgb,var(--control) 48%,var(--bg));border:1px solid var(--line);border-radius:12px;padding:15px;min-height:320px;box-shadow:none}
@@ -211,6 +210,10 @@ progress{height:5px;margin:12px 0;background:var(--control)}progress::-webkit-pr
 .document-formatting{opacity:.85;padding-block:8px}.document-formatting button{min-height:28px}.block-rail button{min-height:22px}
 .journal-page-meta{font-size:10px;margin-top:17px}.journal-page-bottom{background:var(--panel);padding:14px 27px;font-size:10px}
 .journal-page-bottom button{min-height:28px}.journal-page-chrome{padding-inline:30px}.journal-page-chrome button{min-height:28px}
+.journal-page-bottom{flex-wrap:wrap}
+.journal-page-bottom #journal-save-state{flex:1 1 160px;font-size:11px}
+.journal-page-bottom .journal-save-button{min-height:44px;min-width:150px;padding:12px 20px;font-size:12px;background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.journal-page-bottom .journal-save-button:hover:not(:disabled){background:var(--accent-hover);color:var(--accent-ink)}
 .journal-page-aside .eyebrow{font-size:9px}.snapshot-stats strong{font:29px var(--font-display)}.snapshot-stats small{font-size:10px}
 .journal-archive-list span{font-size:11px}.journal-archive-list small{font-size:10px}.journal-archive-list button{border-radius:8px;padding:12px}
 .journal-block-menu{border-radius:11px;padding:8px;box-shadow:0 16px 50px #00000020}.journal-block-menu button{border-radius:7px;font-size:12px}
@@ -589,3 +592,12 @@ h1, h2, h3, h4, h5, h6, summary, button,
 
 /* The React event boundary must not introduce a layout box. */
 .workspace-root { display: contents; }
+
+/* Approved Wayfarer diamond-and-tick branding. */
+.brand .crest{width:32px;height:36px;flex-shrink:0;border:0;border-radius:0}
+.brand .crest:after{display:none}
+.brand .crest img{display:block;width:100%;height:100%;object-fit:contain}
+.onboarding-brand{display:flex;align-items:center;gap:10px}
+.onboarding-brand img{width:30px;height:34px;object-fit:contain}
+.onboarding-orbit img{width:90px;height:100px;object-fit:contain}
+.startup-mark img{display:block;width:64px;height:72px;object-fit:contain}

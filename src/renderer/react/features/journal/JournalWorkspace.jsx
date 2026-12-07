@@ -91,7 +91,6 @@ export function JournalWorkspace(props) {
                   </>
                 ) : (
                   <>
-                    <button type="button" className="primary" data-journal="save" disabled={!ctx.journalHasChanges()}>Save journal</button>
                     <button type={"button"} data-journal={"fullscreen"}>
                       {"\n            "}
                       <span className={"journal-fullscreen-enter"}>
@@ -173,6 +172,7 @@ export function JournalWorkspace(props) {
                     {ctx.journalControl("next", "›", "", "Next day")}
                     {ctx.journalControl("today", "Today")}
                   </div>
+                  <button type="button" className="primary journal-save-button" data-journal="save" disabled={!ctx.journalHasChanges()}>Save journal</button>
                 </>
               )}
               {"\n        "}

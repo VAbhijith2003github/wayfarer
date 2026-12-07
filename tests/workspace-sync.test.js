@@ -69,3 +69,62 @@ test('an active focus task is preserved while unrelated changes download', () =>
   b.timer = { quest: 'task' }; a.quests[0].title = 'Remote'; a.projects[0].name = 'Changed';
   receive(a, b); assert.equal(b.quests[0].title, 'Sample'); assert.equal(b.projects[0].name, 'Changed');
 });
+
+test('a shared focus project survives a stale cloud copy and preserves its corrected duration', () => {
+  const state = fresh();
+  state.projects.push({ id: 'project', name: 'Work' });
+  state.quests.push({ id: 'task', title: 'Focus', target: 25, focus: 2000, completed: null, project: null });
+  state.sessions.push({ quest: 'task', mode: 'focus', start: 100, duration: 2000, project: null, sharedSessionId: 'timer', segment: 0 });
+  const id = workspaceKey('session', 'shared:timer:0');
+  const remote = workspaceRecords(state).get(id);
+  state.cloudWorkspaceSync.acknowledged[id] = JSON.stringify(remote);
+  state.quests[0].project = 'project'; state.sessions[0].project = 'project';
+  captureWorkspaceSync(state, crypto.randomUUID);
+  assert.equal(state.cloudWorkspaceSync.pending[id].data.value.project, 'project');
+  const correctedDuration = structuredClone(remote); correctedDuration.data.value.duration = 2100;
+  acceptWorkspaceSync(state, [correctedDuration], crypto.randomUUID);
+  assert.equal(state.sessions[0].project, 'project');
+  assert.equal(state.sessions[0].duration, 2100);
+  assert.equal(state.cloudWorkspaceSync.pending[id].data.value.project, 'project');
+  assert.equal(state.cloudWorkspaceSync.pending[id].data.value.duration, 2100);
+});
+
+test('a stale blank cloud project queues a correction even when local focus already matches', () => {
+  const state = fresh();
+  state.projects.push({ id: 'project', name: 'Work' });
+  state.quests.push({ id: 'task', title: 'Focus', target: 25, focus: 2000, completed: null, project: 'project' });
+  state.sessions.push({ quest: 'task', mode: 'focus', start: 100, duration: 2000, project: 'project', sharedSessionId: 'timer', segment: 0 });
+  const id = workspaceKey('session', 'shared:timer:0');
+  const remote = structuredClone(workspaceRecords(state).get(id));
+  remote.data.value.project = null;
+  assert.ok(acceptWorkspaceSync(state, [remote], crypto.randomUUID) > 0);
+  assert.equal(state.sessions[0].project, 'project');
+  assert.equal(state.cloudWorkspaceSync.pending[id].data.value.project, 'project');
+});
+
+test('a newly assigned cloud task backfills only missing focus projects', () => {
+  const state = fresh();
+  state.projects.push({ id: 'project', name: 'Work' });
+  state.quests.push({ id: 'task', title: 'Focus', target: 25, focus: 2000, completed: null, project: null });
+  state.sessions.push({ quest: 'task', mode: 'focus', start: 100, duration: 2000, project: null, sharedSessionId: 'timer', segment: 0 });
+  const remoteTask = workspaceRecords(state).get(workspaceKey('task', 'task'));
+  remoteTask.data.value.project = 'project';
+  acceptWorkspaceSync(state, [remoteTask], crypto.randomUUID);
+  assert.equal(state.sessions[0].project, 'project');
+  assert.equal(state.cloudWorkspaceSync.pending[workspaceKey('session', 'shared:timer:0')].data.value.project, 'project');
+});
+
+test('legacy cloud Areas are retired while task XP and recurrence survive', () => {
+  const state = fresh();
+  const area = { id: workspaceKey('area', 'Mind'), kind: 'area', key: 'Mind', data: { value: { id: 'Mind', name: 'Learning', xp: 25 } } };
+  const task = { id: workspaceKey('task', 'old'), kind: 'task', key: 'old', data: { value: { id: 'old', title: 'Read', area: 'Mind', target: 25, completed: 123 }, focusBase: 0, rewards: [{ at: 123, amount: 25, label: 'Read', questId: 'old' }] } };
+  acceptWorkspaceSync(state, [area, task]);
+  assert.equal(state.areas, undefined);
+  assert.equal(state.quests[0].area, undefined);
+  assert.equal(state.ledger[0].amount, 25);
+  captureWorkspaceSync(state, crypto.randomUUID);
+  assert.equal(state.cloudWorkspaceSync.pending[area.id].data, null);
+  assert.match(state.cloudWorkspaceSync.pending[area.id].operationId, /^[A-Za-z0-9_-]{1,180}$/);
+  assert.equal(state.cloudWorkspaceSync.pending[task.id], undefined);
+  assert.equal(JSON.parse(state.cloudWorkspaceSync.acknowledged[task.id]).data.value.area, undefined);
+});

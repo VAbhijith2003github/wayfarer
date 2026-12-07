@@ -1,0 +1,41 @@
+name: Windows local-only release
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Check tag matches app version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw 'Tag and app version differ' }
+      - run: npm test
+      - run: npm run dist:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wayfarer-windows-local
+          path: |
+            release/Wayfarer-Setup-*-x64.exe
+            release/SHA256SUMS.txt
+            release/release.json
+      - name: Prepare GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME --verify-tag --draft --title "Wayfarer $env:GITHUB_REF_NAME — Local-only" --notes 'Windows x64. Offline workspace, no account and no cloud sync. Unsigned installer: Windows may show an unknown-publisher warning. Back up your workspace before updating.' release/Wayfarer-Setup-*-x64.exe release/SHA256SUMS.txt release/release.json

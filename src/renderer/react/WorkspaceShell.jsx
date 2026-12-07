@@ -54,7 +54,7 @@ export function WorkspaceShell() {
       </header>
       <aside className={"sidebar"}>
         <div className={"brand"}>
-          <span className={"crest"}>{"◇"}</span>
+          <span className={"crest"}><img src="../assets/icons/wayfarer-mark.svg" alt="" width="32" height="36" /></span>
           <div>
             {"Wayfarer"}
             <small>{"YOUR PERSONAL WORKSPACE"}</small>
@@ -166,7 +166,7 @@ export function WorkspaceShell() {
           className="sidebar-progress"
           aria-label="Today at a glance"
         />
-        <SidebarAccount />
+        {!__WAYFARER_LOCAL_ONLY__ && <SidebarAccount />}
       </aside>
       <main>
         <header className={"top"}>
@@ -266,6 +266,18 @@ export function WorkspaceShell() {
                   className={"fullscreen-speaker-muted"}
                   d={"m16 10 4 4m0-4-4 4"}
                 />
+              </svg>
+            </button>
+            <button
+              id={"fullscreen-pause"}
+              type={"button"}
+              data-action={"pause"}
+              aria-label={"Pause timer"}
+              hidden={true}
+            >
+              <svg width={"20"} height={"20"} viewBox={"0 0 24 24"} fill={"none"} stroke={"currentColor"} strokeWidth={"2"} strokeLinecap={"round"} strokeLinejoin={"round"} aria-hidden={"true"}>
+                <path className={"fullscreen-pause-icon"} d={"M9 5v14m6-14v14"} />
+                <path className={"fullscreen-resume-icon"} d={"m8 5 11 7-11 7V5Z"} />
               </svg>
             </button>
             <button

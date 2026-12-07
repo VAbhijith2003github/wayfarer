@@ -10,10 +10,11 @@ function validLiveTimer(value) {
     Number.isFinite(value.created) && (value.started === null || Number.isFinite(value.started)) &&
     Number.isFinite(value.duration) && value.duration > 0 && value.duration <= 86400000 &&
     Number.isFinite(value.remaining) && value.remaining >= 0 && value.remaining <= value.duration &&
-    Number.isInteger(value.segment) && value.segment >= 0;
+    Number.isInteger(value.segment) && value.segment >= 0 && (value.project == null || typeof value.project === 'string');
 }
 function liveTimerTransition(current, action, input, now, makeId) {
   if (!['start', 'pause', 'resume', 'end', 'expire'].includes(action)) throw Error('Unknown shared timer action.');
+  if (input.project != null && (typeof input.project !== 'string' || input.project.length > 180)) throw Error('Invalid shared timer project.');
   if (!validLiveTimer(current.timer ?? null)) throw Error('The shared timer needs checking.');
   const previous = current.timer;
   if (action === 'start') {
@@ -25,6 +26,7 @@ function liveTimerTransition(current, action, input, now, makeId) {
   }
   if (!previous) return current;
   const timer = { ...previous }; delete timer.sharedVersion;
+  if (timer.mode === 'focus' && timer.project == null && (input.project || input.sleepTimer?.project)) timer.project = input.project || input.sleepTimer.project;
   if (action === 'expire' && (timer.started === null || now < timer.started + timer.remaining)) return current;
   if (action === 'resume') {
     if (timer.started !== null) return current;
@@ -46,7 +48,9 @@ function liveTimerTransition(current, action, input, now, makeId) {
 
 function applyLiveTimer(state, snapshot) {
   if (!snapshot || !validLiveTimer(snapshot.timer ?? null)) throw Error('The shared timer could not be read.');
-  const segment = snapshot.lastSegment;
+  const rawSegment = snapshot.lastSegment;
+  const knownSegment = rawSegment && state.sessions.find(s => sharedSessionKey(s) === sharedSessionKey(rawSegment));
+  const segment = rawSegment && { ...rawSegment, project: rawSegment.project ?? knownSegment?.project ?? state.quests.find(q => q.id === rawSegment.quest)?.project ?? null };
   if (segment) {
     if (!Number.isFinite(segment.start) || !Number.isFinite(segment.duration) || segment.duration < 0 || typeof segment.sharedSessionId !== 'string' || !Number.isInteger(segment.segment)) throw Error('Invalid shared focus interval.');
     const key = sharedSessionKey(segment);
@@ -55,13 +59,15 @@ function applyLiveTimer(state, snapshot) {
       state.sessions.push(JSON.parse(JSON.stringify(segment)));
       const task = segment.mode === 'focus' && state.quests.find(q => q.id === segment.quest);
       if (task) task.focus += segment.duration;
-    } else if (previous.duration !== segment.duration) {
+    } else if (previous.duration !== segment.duration || previous.project !== segment.project) {
       const task = segment.mode === 'focus' && state.quests.find(q => q.id === segment.quest);
       if (task) task.focus = Math.max(0, task.focus + segment.duration - previous.duration);
       Object.assign(previous, segment);
     }
   }
-  state.timer = snapshot.timer ? { ...snapshot.timer, sharedVersion: snapshot.version } : null;
+  state.timer = snapshot.timer ? { ...snapshot.timer,
+    project: snapshot.timer.project ?? (state.timer?.id === snapshot.timer.id ? state.timer.project : null) ?? state.quests.find(q => q.id === snapshot.timer.quest)?.project ?? null,
+    sharedVersion: snapshot.version } : null;
   state.cloudWorkspaceSync.liveVersion = snapshot.version;
 }
 if (typeof module !== 'undefined') module.exports = { sharedSessionKey, validLiveTimer, liveTimerTransition, applyLiveTimer };

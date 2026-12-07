@@ -1,4 +1,5 @@
 import { SelectField } from "../../components/SelectField";
+import { confirmUnsaved } from '../../components/confirmUnsaved';
 import { createCommands as createFocusCommands } from "../commands/focus";
 import { createCommands as createNotificationCommands } from "../commands/notifications";
 import { createCommands as createTaskEditorCommands } from "../commands/taskEditor";
@@ -525,13 +526,8 @@ export function installWorkspaceController(ctx) {
   const themes = {
     porcelain: "Porcelain Blue",
     slate: "Slate & Ember",
-    ocean: "Forest Ink",
-    mist: "Morning Moss",
-    "warm-paper": "Warm Paper",
-    graphite: "Graphite",
     "plum-smoke": "Plum Smoke",
     "editor-dark": "Editor Dark",
-    "studio-white": "Studio White",
     "studio-black": "Studio Black",
   };
   const fullscreenThemes = {
@@ -601,7 +597,9 @@ export function installWorkspaceController(ctx) {
           throw new Error("Could not migrate saved progress.");
         ctx.notify("Your previous Wayfarer progress was carried forward.");
       }
+      ctx.onboardingRequired = !saved && localStorage.getItem("wayfarer:onboarding:v1") !== "done";
     }
+    if (new URLSearchParams(location.search).get("onboarding-preview") === "1") ctx.onboardingRequired = true;
     ctx.enableProductivity(ctx.state);
   } catch {
     ctx.notify(
@@ -942,7 +940,7 @@ export function installWorkspaceController(ctx) {
       const previousDate = ctx.$("#planner-date")?.value;
       const offset =
         previousDate === (ctx.plannerDate ?? ctx.dateKey(now))
-          ? ctx.$(".planner-scroll")?.scrollTop
+          ? ctx.$(".planner-scroll")?.scrollLeft
           : undefined;
       ctx.regions.render(ctx.$("#view"), ctx.questBoard(todayIds, day, now));
       ctx.mountPlanner(offset);
@@ -1164,7 +1162,7 @@ export function installWorkspaceController(ctx) {
     ctx.updateClock(now);
     ctx.updateAudioStatus();
   }
-  ctx.events.on("click", (event) => {
+  ctx.events.on("click", async (event) => {
     if (ctx.restoringBackup) return;
     const control = event.target.closest("button");
     if (!control) return;
@@ -1172,6 +1170,7 @@ export function installWorkspaceController(ctx) {
     ctx.refresh(now);
     if (control.dataset.page) {
       const next = control.dataset.page;
+      if (next !== ctx.page && ctx.hasUnsavedChanges() && !(await ctx.guardUnsavedChanges())) return;
       if (next === ctx.page) {
         ctx.activeViewAnimation?.cancel();
         return;
@@ -1817,6 +1816,7 @@ export function installWorkspaceController(ctx) {
     const reconciled = ctx.recurrence.reconcileElapsed(ctx.state, now);
     if (reconciled) ctx.refresh(now);
     ctx.manualPopup = false;
+    const previousSettings = ctx.state.settings;
     ctx.state.settings = {
       ...ctx.state.settings,
       focus: Number(data.get("focus")),
@@ -1839,17 +1839,42 @@ export function installWorkspaceController(ctx) {
       delete ctx.state.settings.lastTaskReminderDay;
     }
     const saved = ctx.save();
+    ctx.settingsSaveSucceeded = saved;
+    if (!saved) { ctx.state.settings = previousSettings; ctx.notify('Could not save settings. Your edits are still open.'); return; }
     ctx.refresh();
     ctx.render();
-    if (saved) ctx.notify("Settings saved.");
+    if (saved) { ctx.settingsDirty = false; ctx.notify("Settings saved."); }
   });
+  ctx.settingsDirty = false;
+  for (const type of ['input', 'change']) ctx.events.on(type, event => {
+    if (event.target.closest?.('#settings-form')) ctx.settingsDirty = true;
+  });
+  ctx.hasUnsavedChanges = () => (ctx.page === 'journal' && ctx.journalHasChanges()) || (ctx.page === 'settings' && ctx.settingsDirty);
+  ctx.guardUnsavedChanges = async () => {
+    const journal = ctx.page === 'journal' && ctx.journalHasChanges();
+    const settings = ctx.page === 'settings' && ctx.settingsDirty;
+    if (!journal && !settings) return true;
+    const choice = await confirmUnsaved(journal ? 'Journal' : 'Settings');
+    if (choice === 'cancel') return false;
+    if (choice === 'discard') {
+      if (journal) ctx.discardJournalPage(); else { ctx.settingsDirty = false; ctx.render(); }
+      return true;
+    }
+    if (journal) return ctx.saveJournalPage();
+    const form = ctx.$('#settings-form');
+    if (!form?.reportValidity()) return false;
+    ctx.settingsSaveSucceeded = false;
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    return ctx.settingsSaveSucceeded;
+  };
+  window.wayfarerWindow.onCloseRequest?.(async () => window.wayfarerWindow.confirmClose(await ctx.guardUnsavedChanges()));
   ctx.events.on("input", (event) => {
     if (event.target.id !== "focus-volume") return;
     ctx.state.settings.focusVolume = Number(event.target.value) / 100;
     ctx.$("#focus-volume-label").textContent = event.target.value + "%";
     ctx.save();
   });
-  ctx.events.on("change", (event) => {
+  ctx.events.on("change", async (event) => {
     if (event.target.id === "fullscreen-background-file") {
       ctx.saveFullscreenBackground(event.target.files[0], event.target);
       return;
@@ -1879,6 +1904,7 @@ export function installWorkspaceController(ctx) {
       return;
     }
     if (event.target.id !== "journal-date" || !event.target.value) return;
+    if (ctx.hasUnsavedChanges() && !(await ctx.guardUnsavedChanges())) { event.target.value = ctx.journalDay; return; }
     ctx.journalDay = event.target.value;
     ctx.journalMonth = null;
     ctx.render();

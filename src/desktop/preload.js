@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('wayfarerPower', {
   onSleepPause: callback => ipcRenderer.on('power:sleep-pause', (_, event) => callback(event))
 });
 
-if (process.argv.includes('--wayfarer-cloud') || process.argv.includes('--wayfarer-cloud-test')) {
+if (!__WAYFARER_LOCAL_ONLY__ && (process.argv.includes('--wayfarer-cloud') || process.argv.includes('--wayfarer-cloud-test'))) {
   const cloudInvoke = async (...args) => {
     const result = await ipcRenderer.invoke('cloud-host', ...args);
     if (result.error) throw Object.assign(Error(result.error), { code: result.code });
@@ -59,6 +59,8 @@ contextBridge.exposeInMainWorld('wayfarerNotifications', {
 });
 
 contextBridge.exposeInMainWorld('wayfarerWindow', {
+  onCloseRequest: callback => ipcRenderer.on('unsaved:close-request', () => callback()),
+  confirmClose: allowed => ipcRenderer.send('unsaved:close-result', allowed),
   trayState: state => ipcRenderer.send('tray:state', state),
   trayAlarm: (token, label) => ipcRenderer.send('tray:alarm', token, label),
   stopAlarmPopup: () => ipcRenderer.send('alarm-popup:stop'),

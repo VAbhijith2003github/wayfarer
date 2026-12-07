@@ -14,6 +14,9 @@ export function FocusReport(props) {
     project,
     true,
   );
+  const [visibleTasks, setVisibleTasks] = React.useState(12);
+  React.useEffect(() => setVisibleTasks(12), [from, through, project]);
+  const showMoreTasks = () => setVisibleTasks(count => Math.min(count + 12, report?.tasks.length ?? count));
   const options = Object.entries(ctx.reportOptions).map(
     ([key, label], rowIndex) => (
       <React.Fragment key={key}>
@@ -149,8 +152,10 @@ export function FocusReport(props) {
             <article className={"card"}>
               <h2>{"Time by task"}</h2>
               {"\n      "}
+              <div className={"report-task-scroll"} role={"region"} aria-label={"Time by task list"} tabIndex={0}
+                onScroll={event => { const list = event.currentTarget; if (list.scrollTop + list.clientHeight >= list.scrollHeight - 80) showMoreTasks(); }}>
               {report.tasks.length ? (
-                report.tasks.map((task, rowIndex) => {
+                report.tasks.slice(0, visibleTasks).map((task, rowIndex) => {
                   const share = (100 * task.duration) / report.total;
                   return (
                     <React.Fragment key={task?.id ?? task?.key ?? rowIndex}>
@@ -195,6 +200,10 @@ export function FocusReport(props) {
                   </p>
                 </>
               )}
+              </div>
+              {report.tasks.length > 12 && <div className={"row between muted small report-task-footer"}>
+                <span>{`Showing ${Math.min(visibleTasks, report.tasks.length)} of ${report.tasks.length} tasks`}</span>
+              </div>}
             </article>
           </div>
         </>

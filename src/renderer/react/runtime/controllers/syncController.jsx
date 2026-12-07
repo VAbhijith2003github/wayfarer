@@ -3,6 +3,7 @@ export function installSyncController(ctx) {
   Object.defineProperties(ctx, {});
   // Keep domain rules and the on-disk format intact during the React migration.
   // Components consume state transitions; they never modify personal save files.
+  let previousStatus = "idle";
   if (window.wayfarerCloudAccount) {
     const bridge = {
       snapshot: () => ({
@@ -43,6 +44,8 @@ export function installSyncController(ctx) {
       },
       connection: (status) => {
         ctx.cloudConnection = status;
+        if (status === "live" && previousStatus !== "live") ctx.cloudLastSyncedAt = Date.now();
+        previousStatus = status;
         const messages = {
           live: "Up to date. Changes sync automatically.",
           pending: "Saved on this device. Waiting for cloud confirmation…",
@@ -81,7 +84,7 @@ export function installSyncController(ctx) {
               !Object.hasOwn(ctx.state.cloudWorkspaceSync.pending, record.id),
           )
           .map((record) => record.id);
-        const changed = ctx.acceptWorkspaceSync(ctx.state, records);
+        const changed = ctx.acceptWorkspaceSync(ctx.state, records, ctx.id);
         if (changed) {
           ctx.save();
           ctx.cloudSyncRefresh(true);

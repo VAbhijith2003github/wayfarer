@@ -27,71 +27,29 @@ export function NotificationsPage(props) {
       due: ctx.taskReminderTime(task),
     }))
     .filter(({ task, due }) => due > now && task.reminderSentFor !== due)
-    .sort((a, b) => a.due - b.due)
-    .slice(0, 20);
+    .sort((a, b) => a.due - b.due);
+  const seenRecurring = new Set();
+  const groupedUpcoming = upcoming.filter(({ task }) => !task.recurrenceId || (!seenRecurring.has(task.recurrenceId) && seenRecurring.add(task.recurrenceId)));
   return [
     ctx.heading("", "Notification centre", ""),
     <>
       {"\n    "}
-      <section className={"card notification-list"}>
-        {"\n      "}
-        <h2>{"Upcoming reminders"}</h2>
-        {"\n      "}
-        {upcoming.length ? (
-          upcoming.map(({ task, due }, rowIndex) => {
-            const alert = Math.max(now, due - lead);
-            return (
-              <React.Fragment key={rowIndex}>
-                {
-                  <>
-                    <div className={"notification-item"}>
-                      {"\n          "}
-                      <div>
-                        <button
-                          className={"notification-task"}
-                          type={"button"}
-                          data-action={"quest-details"}
-                          data-id={task.id}
-                        >
-                          {task.title}
-                        </button>
-                        {"\n          "}
-                        <div className={"muted small"}>
-                          {"Task \xB7 "}
-                          {dateLabel(due)}
-                          {" at "}
-                          {timeFormat.format(due)}
-                        </div>
-                      </div>
-                      {"\n          "}
-                      <div className={"notification-time"}>
-                        <span className={"muted small"}>
-                          {"Reminder \xB7 "}
-                          {dateLabel(alert)}
-                        </span>
-                        {"\n          "}
-                        <time datetime={new Date(alert).toISOString()}>
-                          {timeFormat.format(alert)}
-                        </time>
-                      </div>
-                      {"\n        "}
-                    </div>
-                  </>
-                }
-              </React.Fragment>
-            );
-          })
-        ) : (
-          <>
-            <p className={"notification-empty muted"}>
-              {
-                "Add an @time to a task name or description to schedule a reminder."
-              }
-            </p>
-          </>
-        )}
-        {"\n    "}
-      </section>
+      {ctx.historySection(
+        "upcoming-notifications",
+        "Upcoming reminders",
+        groupedUpcoming,
+        ({task,due}) => {
+          const alert = Math.max(now,due-lead);
+          return <div className="notification-item" title={task.title}>
+            <div><button className="notification-task" type="button" data-action="quest-details" data-id={task.id}>{task.title}</button>
+              <div className="muted small">Task · {dateLabel(due)} at {timeFormat.format(due)}</div>
+            </div>
+            <div className="notification-time"><span className="muted small">Reminder · {dateLabel(alert)}</span><time dateTime={new Date(alert).toISOString()}>{timeFormat.format(alert)}</time></div>
+          </div>;
+        },
+        "Add an @time to a task name or description to schedule a reminder.",
+        96,
+      )}
       {"\n    "}
       {ctx.historySection(
         "notifications",

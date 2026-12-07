@@ -17,7 +17,7 @@ function SyncIcon() {
   );
 }
 
-export function CloudConnectedAccount() {
+export function CloudConnectedAccount({ feedback }) {
   const ctx = useWorkspace();
   const busy = ctx.cloudAccountBusy || ctx.cloudTaskSyncBusy;
   const sync = ctx.state.cloudWorkspaceSync;
@@ -59,6 +59,8 @@ export function CloudConnectedAccount() {
     idle: ["Sync enabled", "Checking your connection…"],
   };
   const [label, description] = states[connection] ?? states.idle;
+  const syncTime = ctx.cloudLastSyncedAt && enabled && new Date(ctx.cloudLastSyncedAt);
+  const checkTime = ctx.cloudConnectionCheckedAt && new Date(ctx.cloudConnectionCheckedAt);
   return (
     <>
       <div className="cloud-connected-grid">
@@ -94,6 +96,7 @@ export function CloudConnectedAccount() {
               {label}
             </span>
           </div>
+          {syncTime && <span className="cloud-last-synced">Last synced {syncTime.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>}
           <p
             id="cloud-task-sync-status"
             className="cloud-sync-description"
@@ -131,7 +134,7 @@ export function CloudConnectedAccount() {
                 {ctx.cloudTaskSyncBusy
                   ? "Syncing…"
                   : enabled
-                    ? "Sync now"
+                    ? "Sync changes now"
                     : "Enable cloud sync"}
               </button>
             )}
@@ -144,12 +147,16 @@ export function CloudConnectedAccount() {
           <summary>Connection tools</summary>
           <div className="actions">
             <button type="button" data-cloud-account="check" disabled={busy}>
-              Check connection
+              Test connection
             </button>
             {window.wayfarerCloudAccount.preview !== false && <button type="button" data-cloud-task="sample" disabled={busy}>
               Add sample task
             </button>}
           </div>
+          {feedback && <div className="cloud-check-feedback" hidden={feedback.props.hidden}>
+            {feedback}
+            {checkTime && <span className="muted"> · checked {checkTime.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>}
+          </div>}
         </details>
       </div>
     </>

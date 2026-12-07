@@ -3,15 +3,17 @@ import React from "react";
 import { useWorkspace } from "../../state/WorkspaceContext";
 export function QuestViewControls(props) {
   const ctx = useWorkspace();
-  const { selected, count } = props;
+  const { selected, count, helpText } = props;
+  const hasFilters = Boolean(ctx.questFilters.search || ctx.questFilters.status || ctx.questFilters.project);
   return (
     <>
       <div className={"quest-view-toolbar"}>
-        <div
-          className={"quest-view-switch"}
-          role={"group"}
-          aria-label={"Task board view"}
-        >
+        <div className="quest-view-control-group">
+          <div
+            className={"quest-view-switch"}
+            role={"group"}
+            aria-label={"Task board view"}
+          >
           {"\n    "}
           {Object.entries(ctx.questViews).map(([key, label], rowIndex) => (
             <React.Fragment key={key}>
@@ -28,6 +30,11 @@ export function QuestViewControls(props) {
               }
             </React.Fragment>
           ))}
+          </div>
+          <span className="quest-view-help">
+            <span tabIndex={0} aria-label={`About ${selected} view`} aria-describedby="task-view-help-text" onMouseDown={(event) => event.preventDefault()}>ⓘ</span>
+            <span id="task-view-help-text" role="tooltip">{helpText}</span>
+          </span>
         </div>
         {"\n    "}
         <div className={"actions"}>
@@ -45,6 +52,9 @@ export function QuestViewControls(props) {
           </button>
           <button type={"button"} data-action={"archived-tasks"}>
             {"Archived tasks"}
+          </button>
+          <button type={"button"} data-qv-clear={""} disabled={!hasFilters}>
+            {"Clear filters"}
           </button>
           <span className={"muted small"}>
             {count} {count === 1 ? "task" : "tasks"}
@@ -113,21 +123,6 @@ export function QuestViewControls(props) {
           </SelectField>
         </label>
         {"\n    "}
-      </div>
-      <div className={"quest-filter-actions"}>
-        <button
-          type={"button"}
-          data-qv-clear={""}
-          {...(ctx.questFilters.search ||
-          ctx.questFilters.status ||
-          ctx.questFilters.project
-            ? {}
-            : {
-                disabled: true,
-              })}
-        >
-          {"Clear filters"}
-        </button>
       </div>
     </>
   );

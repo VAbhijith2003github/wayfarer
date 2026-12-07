@@ -73,7 +73,7 @@ export function installTaskBoard(ctx) {
       get:
         () =>
         (...args) => (
-          <Views.QuestViewControls selected={args[0]} count={args[1]} />
+          <Views.QuestViewControls selected={args[0]} count={args[1]} helpText={args[2]} />
         ),
     },
     questBoard: {

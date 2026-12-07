@@ -3,9 +3,11 @@ const path = require('node:path');
 const { buildSync } = require('esbuild');
 
 const root = path.resolve(__dirname, '..');
-const output = path.resolve(root, 'dist');
+const localOnly = process.argv.includes('--local-only');
+const outputName = localOnly ? 'release-local' : 'dist';
+const output = path.resolve(root, outputName);
 // Only generated output is cleared. Profiles and saves live outside this tree.
-if (output !== path.join(root, 'dist') || !output.startsWith(root + path.sep)) throw Error('Unexpected build directory.');
+if (output !== path.join(root, outputName) || !output.startsWith(root + path.sep)) throw Error('Unexpected build directory.');
 fs.rmSync(output, { recursive: true, force: true });
 fs.mkdirSync(output, { recursive: true });
 for (const directory of ['domain', 'assets']) fs.cpSync(path.join(root, 'src', directory), path.join(output, directory), { recursive: true });
@@ -18,16 +20,21 @@ fs.cpSync(path.join(root, 'src/renderer'), path.join(output, 'renderer'), {
   }
 });
 
-const common = { absWorkingDir: root, bundle: true, legalComments: 'eof' };
-buildSync({ ...common, entryPoints: ['src/desktop/main.js'], outfile: 'dist/main.js',
+const common = { absWorkingDir: root, bundle: true, legalComments: 'eof', minifySyntax: localOnly, define: { __WAYFARER_LOCAL_ONLY__: String(localOnly) } };
+buildSync({ ...common, entryPoints: ['src/desktop/main.js'], outfile: `${outputName}/main.js`,
   platform: 'node', format: 'cjs', target: 'node24', packages: 'external' });
-buildSync({ ...common, entryPoints: ['src/desktop/preload.js'], outfile: 'dist/preload.js',
+buildSync({ ...common, entryPoints: ['src/desktop/preload.js'], outfile: `${outputName}/preload.js`,
   platform: 'node', format: 'cjs', target: 'node24', external: ['electron'] });
 buildSync({ ...common, entryPoints: {
-  cloud: 'src/renderer/cloud/entry.js',
+  ...(!localOnly ? { cloud: 'src/renderer/cloud/entry.js' } : {}),
   'react-ui': 'src/renderer/react/renderer.jsx',
   timer: 'src/renderer/react/TimerPopup.jsx',
   'alarm-popup': 'src/renderer/react/AlarmPopup.jsx'
-}, outdir: 'dist/renderer/generated', platform: 'browser', format: 'iife', target: 'chrome144', minify: true,
-define: { 'process.env.NODE_ENV': '"production"' } });
-console.log('Built desktop app in dist/.');
+}, outdir: `${outputName}/renderer/generated`, platform: 'browser', format: 'iife', target: 'chrome144', minify: true,
+define: { ...common.define, 'process.env.NODE_ENV': '"production"' } });
+if (localOnly) {
+  const html = path.join(output, 'renderer/index.html');
+  fs.writeFileSync(html, fs.readFileSync(html, 'utf8').replace('<script defer src="generated/cloud.js"></script>', '').replace("https://*.googleapis.com", ''));
+  fs.writeFileSync(path.join(output, 'package.json'), JSON.stringify({ name: 'wayfarer', productName: 'Wayfarer', version: require('../package.json').version, main: 'main.js' }, null, 2));
+}
+console.log(`Built desktop app in ${outputName}/ (${localOnly ? 'local only' : 'development with cloud'}).`);

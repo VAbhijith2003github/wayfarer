@@ -9,5 +9,6 @@ Backups/
 !.env.example
 dist/
 release/
+release-local/
 work/
 .validation/

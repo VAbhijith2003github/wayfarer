@@ -199,6 +199,13 @@ export function installJournal(ctx) {
   const journalDocumentTitle = () => ctx.journalTemplateDraft?.title ?? journalDraft().title;
   const journalDocumentBlocks = () => ctx.journalTemplateDraft?.blocks ?? journalDraft().blocks;
   ctx.journalHasChanges = () => documentSignature(journalDraft())!==journalDraft().base;
+  ctx.discardJournalPage = () => {
+    const draft = journalDraft();
+    Object.assign(draft, structuredClone(committedDocument(ctx.journalDay)));
+    draft.base = documentSignature(draft); draft.cached = false;
+    localStorage.removeItem(draft.key);
+    ctx.render();
+  };
   ctx.journalSaveStatus = () => ctx.journalHasChanges() ? 'Local draft · click Save journal' : 'Saved on this device';
   ctx.saveJournalPage = () => {
     const draft=journalDraft(),day=ctx.journalDay;
@@ -673,11 +680,12 @@ export function installJournal(ctx) {
       preventScroll: true,
     });
   });
-  ctx.lifecycle.listen(ctx.boardView, "click", (event) => {
+  ctx.lifecycle.listen(ctx.boardView, "click", async (event) => {
     const dayControl = event.target.closest("[data-journal]");
     if (dayControl) {
       const { journal: action, key } = dayControl.dataset;
       if(action === "save"){ctx.saveJournalPage();return;}
+      if (['open', 'today', 'prev', 'next', 'calendar', 'back'].includes(action) && ctx.journalHasChanges() && !(await ctx.guardUnsavedChanges())) return;
       if (action === "fullscreen") {
         ctx.closeJournalMenu();
         const leaving = document.fullscreenElement === ctx.boardView;
@@ -1047,18 +1055,23 @@ export function installJournal(ctx) {
       edge.selectNodeContents(editor);
       if (backward) edge.setEnd(range.startContainer, range.startOffset);
       else edge.setStart(range.endContainer, range.endOffset);
-      if (edge.toString()) return;
+      if (edge.toString() && editor.textContent.replace(/[\u200b\ufeff]/g, "").trim()) return;
       const blocks = ctx.journalDocumentBlocks();
       const index = blocks.findIndex(
         (block) => block.id === editor.dataset.blockText,
       );
       const block = blocks[index];
       if (!block) return;
-      if (backward && block.type !== "text" && !editor.textContent.trim()) {
+      if (backward && !editor.textContent.replace(/[\u200b\ufeff]/g, "").trim()) {
         event.preventDefault();
-        block.type = "text";
+        if(blocks.length===1&&block.type==="text")return;
+        blocks.splice(index,1);
+        const editable=item=>!["snapshot","divider"].includes(item.type);
+        const previous=blocks.slice(0,index).findLast(editable);
+        let target=previous||blocks.slice(index).find(editable);
+        if(!target){target={id:ctx.id(),type:"text",text:""};blocks.splice(index,0,target);}
         ctx.persistJournalPage();
-        ctx.refreshJournalEditor(block.id, 0);
+        ctx.refreshJournalEditor(target.id,previous?null:0);
         return;
       }
       const neighborIndex = index + (backward ? -1 : 1);

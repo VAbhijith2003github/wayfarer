@@ -13,11 +13,12 @@ export function SettingsPage(props) {
         {window.wayfarerCloudAccount ? ctx.cloudAccountPanel() : ""}
         {"\n    "}
         <section
-          className={"card settings-section"}
+          className={"card settings-section settings-general"}
           aria-labelledby={"general-settings-heading"}
         >
           {"\n      "}
           <h2 id={"general-settings-heading"}>{"General"}</h2>
+          <p className="settings-intro">Set your daily rhythm, alerts, and app behavior.</p>
           {"\n      "}
           <form id={"settings-form"}>
             {"\n        "}
@@ -27,6 +28,7 @@ export function SettingsPage(props) {
                 {"\n            "}
                 <legend>{"Time and focus"}</legend>
                 {"\n            "}
+                <div className={"settings-time-row"}>
                 <label>
                   {"Time format"}
                   <SelectField name={"timeFormat"}>
@@ -54,6 +56,15 @@ export function SettingsPage(props) {
                   </SelectField>
                 </label>
                 {"\n            "}
+                <div className={"settings-cutoff"}>
+                  <label>
+                    <span className="settings-label-help">Daily task cutoff <span className="quest-view-help"><span tabIndex={0} aria-label="About daily task cutoff" aria-describedby="cutoff-help" onMouseDown={event => event.preventDefault()}>ⓘ</span><span id="cutoff-help" role="tooltip">New commitments go to the next day after this time.</span></span></span>
+                    {ctx.appTimeInput("cutoff", ctx.state.settings.cutoff, {
+                      "aria-describedby": "cutoff-help",
+                    })}
+                  </label>
+                </div>
+                </div>
                 <div className={"settings-timer-fields"}>
                   {"\n              "}
                   <label>
@@ -82,20 +93,6 @@ export function SettingsPage(props) {
                   {"\n            "}
                 </div>
                 {"\n            "}
-                <div className={"settings-cutoff"}>
-                  {"\n              "}
-                  <label>
-                    {"Daily task cutoff"}
-                    {ctx.appTimeInput("cutoff", ctx.state.settings.cutoff, {
-                      "aria-describedby": "cutoff-help",
-                    })}
-                  </label>
-                  {"\n              "}
-                  <p id={"cutoff-help"} className={"muted small"}>
-                    {"New commitments go to the next day after this time."}
-                  </p>
-                  {"\n            "}
-                </div>
                 {"\n          "}
               </fieldset>
               {"\n          "}
@@ -113,7 +110,8 @@ export function SettingsPage(props) {
                         }
                       : {})}
                   />
-                  {" Show timer over other apps"}
+                  {" Automatically show pop-out timer"}
+                  <span className="quest-view-help"><span tabIndex={0} aria-label="About automatic pop-out timer" aria-describedby="popout-help" onMouseDown={event => event.preventDefault()}>ⓘ</span><span id="popout-help" role="tooltip">Opens the small floating timer when a focus or break timer starts. It stays above other windows. You can also open it manually.</span></span>
                 </label>
                 {"\n            "}
                 <label className={"toggle"}>
@@ -258,10 +256,7 @@ export function SettingsPage(props) {
                       ctx.state.settings.reminderTime ?? "09:00",
                     )}
                   </label>
-                  {"\n            "}
-                </div>
-                {"\n            "}
-                <label>
+                <label className={"settings-lead"}>
                   {"Minutes before a task\u2019s @time"}
                   <input
                     type={"number"}
@@ -272,12 +267,15 @@ export function SettingsPage(props) {
                     defaultValue={ctx.state.settings.taskReminderLead ?? 10}
                   />
                 </label>
+                  {"\n            "}
+                </div>
                 {"\n          "}
               </fieldset>
               {"\n        "}
             </div>
             {"\n        "}
             <div className={"actions settings-save"}>
+              <span className="muted small">Apply your preferences with Save settings.</span>
               <button className={"primary"} type={"submit"}>
                 {"Save settings"}
               </button>

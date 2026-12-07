@@ -19,6 +19,7 @@ async function openDesktop(t, { customProfile = true } = {}) {
     getPath: name => path.join(directory, name), setPath() {}, setName() {}, getAppPath: () => directory,
     setAppUserModelId(value) { this.appId = value; }, setToastActivatorCLSID() {},
     setAsDefaultProtocolClient(scheme) { this.protocol = scheme; },
+    setLoginItemSettings(settings) { (this.loginItemCalls ??= []).push(settings); },
     requestSingleInstanceLock: () => true, whenReady: () => Promise.resolve(),
     quit() { this.emit('before-quit'); this.quitCalled = true; },
   });
@@ -31,6 +32,7 @@ async function openDesktop(t, { customProfile = true } = {}) {
       this.webContents.setWindowOpenHandler = handler => { this.openHandler = handler; };
       windows.push(this);
     }
+    setAppDetails(value) { this.appDetails = value; }
     removeMenu() {} focus() { this.focused = true; }
     show() { this.visible = true; this.emit('show'); } showInactive() { this.show(); }
     hide() { this.visible = false; this.emit('hide'); }
@@ -60,7 +62,7 @@ async function openDesktop(t, { customProfile = true } = {}) {
     screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1366, height: 768 } }) },
     powerMonitor: new EventEmitter(), shell: { writeShortcutLink: () => true }, dialog: {} };
   const entry = path.resolve(__dirname, '../src/desktop/main.js'), requireFromMain = createRequire(entry);
-  const context = { require: name => name === 'electron' ? electron : requireFromMain(name), __dirname: path.dirname(entry),
+  const context = { __WAYFARER_LOCAL_ONLY__: false, require: name => name === 'electron' ? electron : requireFromMain(name), __dirname: path.dirname(entry),
     process: { platform: 'win32', argv: [], execPath: 'X:/Disposable/Wayfarer.exe' }, console, AbortController,
     setInterval: (...args) => { const timer = setInterval(...args); intervals.push(timer); return timer; },
     clearInterval, setTimeout, clearTimeout };
@@ -78,7 +80,10 @@ test('desktop window controls minimize, toggle maximization and hide to tray wit
   desktop.send('window:control', 'minimize'); assert.equal(main.minimized, true);
   desktop.send('window:control', 'maximize'); assert.equal(main.maximized, true);
   desktop.send('window:control', 'maximize'); assert.equal(main.maximized, false);
-  desktop.send('window:control', 'close'); assert.equal(main.visible, false); assert.equal(main.destroyed, false);
+  desktop.send('window:control', 'close');
+  assert.ok(main.webContents.sent.some(([name]) => name === 'unsaved:close-request'));
+  desktop.send('unsaved:close-result', true);
+  assert.equal(main.visible, false); assert.equal(main.destroyed, false);
   assert.notEqual(app.quitCalled, true);
   tray.menu.find(item => item.label === 'Open Wayfarer').click();
   assert.equal(main.visible, true); assert.equal(main.minimized, false);
@@ -91,10 +96,33 @@ test('desktop window controls minimize, toggle maximization and hide to tray wit
 test('installed build preserves the personal app identity across upgrades', async t => {
   const desktop = await openDesktop(t, { customProfile: false });
   assert.equal(desktop.app.appId, 'Wayfarer.Personal');
+  assert.equal(desktop.main.appDetails.appId, desktop.app.appId);
+  assert.equal(desktop.main.appDetails.appIconPath, desktop.main.options.icon);
+  assert.equal(path.basename(desktop.main.appDetails.appIconPath), 'wayfarer-diamond-tick.ico');
   assert.equal(desktop.app.protocol, 'wayfarer');
   assert.ok(desktop.handlers.has('cloud-host'));
   assert.ok(desktop.main.options.webPreferences.additionalArguments.includes('--wayfarer-cloud'));
   assert.ok(!desktop.main.options.webPreferences.additionalArguments.includes('--wayfarer-cloud-test'));
+});
+
+test('Windows startup follows the saved preference and test profiles never register', async t => {
+  const { initialState } = require('../src/domain/game');
+  const desktop = await openDesktop(t, { customProfile: false });
+  const state = initialState();
+  state.settings.startInTray = true;
+  desktop.send('progress:save', state);
+  assert.equal(desktop.app.loginItemCalls.at(-1).openAtLogin, true);
+  assert.equal(desktop.app.loginItemCalls.at(-1).args[0], '--startup');
+  assert.equal(desktop.app.loginItemCalls.at(-1).path, 'X:/Disposable/Wayfarer.exe');
+  const count = desktop.app.loginItemCalls.length;
+  desktop.send('progress:save', state);
+  assert.equal(desktop.app.loginItemCalls.length, count);
+  state.settings.startInTray = false;
+  desktop.send('progress:save', state);
+  assert.equal(desktop.app.loginItemCalls.at(-1).openAtLogin, false);
+  const preview = await openDesktop(t);
+  preview.send('progress:save', state);
+  assert.equal(preview.app.loginItemCalls, undefined);
 });
 
 test('minimized alarms expose a popup and Stop Alarm through popup, tray and notification', async t => {
@@ -162,6 +190,7 @@ test('desktop shutdown cleans up pop-outs, alarm popup, notifications and tray',
   await new Promise(resolve => setImmediate(resolve));
   await desktop.invoke('notifications:show', 'focus');
   desktop.app.emit('before-quit'); desktop.main.close();
+  desktop.send('unsaved:close-result', true); desktop.main.close();
   assert.ok(desktop.windows.every(window => window.destroyed));
   assert.equal(desktop.tray.destroyed, true);
   assert.ok(desktop.notifications.every(notification => notification.closed));

@@ -8,6 +8,7 @@ import React, {
 import { createRoot } from "react-dom/client";
 import { createPortal, flushSync } from "react-dom";
 import { WorkspaceShell } from "./WorkspaceShell";
+import { OnboardingFlow } from "./features/OnboardingFlow";
 import { CloudSyncController } from "./useCloudSync";
 import { WorkspaceProvider } from "./state/WorkspaceContext";
 import { createWorkspace } from "./runtime/create-workspace";
@@ -98,7 +99,9 @@ function WorkspaceEvents({ children }) {
 }
 function Application() {
   const slots = useSyncExternalStore(regions.subscribe, regions.getSnapshot);
+  useSyncExternalStore(runtime.store.subscribe, runtime.store.getSnapshot);
   const [bridge, setBridge] = useState(null);
+  const [onboardingDone, setOnboardingDone] = useState(false);
   regions.startSync = setBridge;
   return (
     <WorkspaceProvider runtime={runtime}>
@@ -123,6 +126,12 @@ function Application() {
             ),
           )}
         {bridge && <CloudSyncController bridge={bridge} />}
+        {(runtime.onboardingRequired || new URLSearchParams(window.location.search).get("onboarding-preview") === "1") && !onboardingDone && (
+          <OnboardingFlow onComplete={() => {
+            localStorage.setItem("wayfarer:onboarding:v1", "done");
+            setOnboardingDone(true);
+          }} />
+        )}
       </WorkspaceEvents>
     </WorkspaceProvider>
   );
@@ -130,7 +139,12 @@ function Application() {
 const root = createRoot(document.getElementById("react-app"));
 flushSync(() => root.render(<Application />));
 window.wayfarerWorkspace = runtime;
-runtime.start();
+try {
+  runtime.start();
+  flushSync(() => root.render(<Application />));
+} finally {
+  document.getElementById("startup-screen")?.remove();
+}
 window.addEventListener("pagehide", () => runtime.dispose(), {
   once: true,
 });

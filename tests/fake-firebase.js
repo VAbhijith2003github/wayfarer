@@ -73,13 +73,13 @@ function firebaseFixture() {
       getDocFromCache: async reference => snapshot(reference.path, cache.get(reference.path), true, true),
       writeBatch: () => {
         const writes = [];
-        return { set: (reference, value) => writes.push([reference.path, value]), commit: () => {
-          for (const [key, value] of writes) cache.set(key, structuredClone(value));
+        return { set: (reference, value) => writes.push([reference.path, value]), delete: reference => writes.push([reference.path, undefined]), commit: () => {
+          for (const [key, value] of writes) { if (value === undefined) cache.delete(key); else cache.set(key, structuredClone(value)); }
           instance.writes += writes.length; publish(instance, true);
           if (offline || !instance.online) return new Promise(() => {});
-          for (const [key, value] of writes) docs.set(key, structuredClone(value));
+          for (const [key, value] of writes) { if (value === undefined) docs.delete(key); else docs.set(key, structuredClone(value)); }
           for (const other of clients) {
-            for (const [key, value] of writes) other.cache.set(key, structuredClone(value));
+            for (const [key, value] of writes) { if (value === undefined) other.cache.delete(key); else other.cache.set(key, structuredClone(value)); }
             publish(other);
           }
           return Promise.resolve();

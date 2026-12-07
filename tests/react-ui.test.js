@@ -1,18 +1,21 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const { initialState } = require('../src/domain/game');
-const { workspaceRecords } = require('../src/domain/workspace-sync');
+const { workspaceRecords, workspaceKey } = require('../src/domain/workspace-sync');
 
-async function openWorkspace(seed = initialState(), cloud = null, recovery = new Map()) {
+async function openWorkspace(seed = initialState(), cloud = null, recovery = new Map(), onboardingPreview = false) {
   let saved = structuredClone(seed);
   let timerToggle;
   const errors = [], console = new VirtualConsole();
   console.on('jsdomError', error => { if (!/Not implemented: (Window's scrollTo|HTMLCanvasElement)/.test(error.message)) errors.push(error); });
   console.on('error', (...args) => errors.push(new Error(args.join(' '))));
   const noop = () => {}, asyncNoop = async () => {};
-  const dom = await JSDOM.fromFile(path.join(__dirname, '../dist/renderer/index.html'), {
+  const htmlPath = path.join(__dirname, process.env.WAYFARER_LOCAL_TEST ? '../release-local/renderer/index.html' : '../dist/renderer/index.html');
+  const dom = await JSDOM.fromFile(htmlPath, {
+    ...(onboardingPreview ? { url: pathToFileURL(htmlPath).href + '?onboarding-preview=1' } : {}),
     runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true, virtualConsole: console,
     beforeParse(window) {
       window.structuredClone = structuredClone;
@@ -38,6 +41,111 @@ async function openWorkspace(seed = initialState(), cloud = null, recovery = new
   await new Promise(resolve => setTimeout(resolve, 40));
   return { dom, window: dom.window, document: dom.window.document, errors, saved: () => saved, toggleTimer: expected => timerToggle(expected) };
 }
+
+test('unsaved settings require a decision before leaving and save before navigation', async t => {
+  const app = await openWorkspace(); t.after(() => app.window.close());
+  const { document, window } = app;
+  document.querySelector('[data-page="settings"]').click();
+  await new Promise(resolve => setTimeout(resolve, 30));
+  const input = document.querySelector('#settings-form [name="focus"]');
+  input.value = '41'; input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  document.querySelector('[data-page="quests"]').click();
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(document.querySelector('#view').dataset.page, 'settings');
+  assert.ok(document.querySelector('.unsaved-dialog').open);
+  document.querySelector('.unsaved-dialog button').click();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  document.querySelector('[data-page="quests"]').click();
+  document.querySelector('.unsaved-dialog .primary').click();
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(app.saved().settings.focus, 41);
+  assert.equal(document.querySelector('#view').dataset.page, 'quests');
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('local release has no cloud account entry or SDK script', { skip: !process.env.WAYFARER_LOCAL_TEST }, async t => {
+  const app = await openWorkspace(); t.after(() => app.dom.window.close());
+  assert.equal(app.document.querySelector('.sidebar-account'), null);
+  assert.equal(app.document.querySelector('script[src*="generated/cloud"]'), null);
+  assert.equal(app.window.wayfarerCloudAccount, undefined);
+  app.document.querySelector('[data-page="settings"]').click();
+  assert.ok(!app.document.querySelector('#view').textContent.includes('Cloud account'));
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('Overview keeps focus time and pledge progress in separate cards', async t => {
+  const app = await openWorkspace(); t.after(() => app.dom.window.close());
+  const focusCard = app.document.querySelector('.overview-bento .overview-logged');
+  const pledgeCard = app.document.querySelector('.overview-pledge .card');
+  assert.match(focusCard.textContent, /Focus today/);
+  assert.match(focusCard.textContent, /Logged focus time/);
+  assert.ok(!focusCard.contains(pledgeCard));
+  assert.match(pledgeCard.textContent, /Focus pledge/);
+  assert.ok(pledgeCard.querySelector('.insight-gauge'));
+  assert.equal(pledgeCard.querySelector('.pledge-help [tabindex]').getAttribute('aria-label'), 'How focus pledge works');
+  assert.equal(app.document.querySelectorAll('.overview-pledge').length, 1);
+});
+
+test('first run shows onboarding progress and existing saves bypass it', async t => {
+  const existing = await openWorkspace(); t.after(() => existing.dom.window.close());
+  assert.equal(existing.document.querySelector('.onboarding-dialog'), null);
+  const recovery = new Map();
+  const fresh = await openWorkspace(null, null, recovery); t.after(() => fresh.dom.window.close());
+  const dialog = fresh.document.querySelector('.onboarding-overlay');
+  const initialSave = structuredClone(fresh.saved());
+  assert.equal(dialog?.getAttribute('aria-modal'), 'true');
+  assert.equal(dialog.querySelector('[role="progressbar"]').getAttribute('aria-valuenow'), '1');
+  assert.equal(dialog.querySelector('[role="progressbar"]').getAttribute('aria-valuemax'), '4');
+  assert.equal(fresh.document.querySelector('#startup-screen'), null);
+  dialog.querySelector('.onboarding-actions .primary').click();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(dialog.querySelector('[role="progressbar"]').getAttribute('aria-valuenow'), '2');
+  assert.match(dialog.textContent, /Give each task its place/);
+  dialog.querySelector('.onboarding-skip').click();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(fresh.document.querySelector('.onboarding-overlay'), null);
+  assert.equal(recovery.get('wayfarer:onboarding:v1'), 'done');
+  assert.deepEqual(fresh.saved(), initialSave);
+  assert.deepEqual(fresh.errors.map(error => error.message), []);
+  const preview = await openWorkspace(initialState(), null, new Map([['wayfarer:onboarding:v1', 'done']]), true);
+  t.after(() => preview.dom.window.close());
+  assert.equal(preview.document.querySelector('.onboarding-overlay')?.getAttribute('aria-modal'), 'true');
+});
+
+test('Overview has a horizontal timeline while Tasks keeps its vertical planner', async t => {
+  const app = await openWorkspace(); t.after(() => app.dom.window.close());
+  const overview = app.document.querySelector('.overview-timeline');
+  assert.ok(overview.querySelector('.day-timeline'));
+  assert.match(overview.textContent, /Nothing scheduled or logged today/);
+  assert.ok(overview.querySelector('.day-timeline-layout'));
+  assert.match(overview.querySelector('.day-timeline-labels').textContent, /PlannedFocus logged/);
+  assert.ok(overview.querySelector('.day-timeline-now'));
+  assert.equal(overview.querySelector('.day-timeline-overview-strip'), null);
+  overview.querySelector('.day-timeline-empty button').click();
+  assert.equal(app.document.querySelector('#view').dataset.page, 'quests');
+  const planner = app.document.querySelector('.planner-day .planner-scroll');
+  assert.ok(planner);
+  assert.equal(planner.querySelectorAll('.planner-hour').length, 24);
+  assert.equal(app.document.querySelector('.planner-day .day-timeline'), null);
+  assert.ok(planner.querySelector('.planner-track'));
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('shared timeline shows named planned and focus intervals with a Now marker', async t => {
+  const { dateKey } = require('../src/domain/game');
+  const date = dateKey(Date.now());
+  const seed = initialState();
+  seed.quests.push({ id: 'timeline-task', title: 'Write proposal', project: null, target: 30, focus: 0, completed: null, plannedDate: date, reminderTime: '10:00', scheduleDuration: 45 });
+  seed.sessions.push({ id: 'timeline-focus', quest: 'timeline-task', mode: 'focus', start: +new Date(`${date}T11:00:00`), duration: 25 * 60000 });
+  const app = await openWorkspace(seed); t.after(() => app.dom.window.close());
+  const overview = app.document.querySelector('.overview-timeline');
+  assert.equal(overview.querySelectorAll('.day-timeline-block').length, 2);
+  assert.match(overview.querySelector('.day-timeline-planned').textContent, /Write proposal.*10:00/s);
+  assert.match(overview.querySelector('.day-timeline-focus').textContent, /Write proposal.*11:00/s);
+  assert.match(overview.querySelector('.day-timeline-now').textContent, /Now/);
+  assert.equal(overview.querySelector('.day-timeline-overview-strip'), null);
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
 
 test('React preserves every workspace route, desktop shell, and safe dialog defaults', async t => {
   const app = await openWorkspace(); t.after(() => app.dom.window.close());
@@ -85,6 +193,16 @@ test('sidebar account shows identity and live connection changes on every route'
   window.dispatchEvent(new window.Event('offline'));
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(account().querySelector('[role="status"]').textContent, 'Offline');
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: true });
+  window.fetch = () => Promise.reject(Error('Internet unavailable'));
+  window.dispatchEvent(new window.Event('online'));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(account().querySelector('[role="status"]').textContent, 'Offline');
+  window.fetch = () => Promise.resolve({});
+  window.dispatchEvent(new window.Event('focus'));
+  change({ kind: 'workspace', uid: 'sidebar-user', records: [], fromCache: false, pending: false });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.match(account().querySelector('[role="status"]').textContent, /Up to date/);
   assert.match(account().textContent, /sidebar@example.com/);
   account().click();
   await new Promise(resolve => setTimeout(resolve, 30));
@@ -126,7 +244,7 @@ test('all theme and font choices persist through settings navigation', async t =
   document.querySelector('[data-page="settings"]').click();
   await new Promise(resolve => setTimeout(resolve, 15));
   const themes = [...document.querySelectorAll('[data-action="theme"]')].map(button => button.dataset.id);
-  assert.equal(themes.length, 10);
+  assert.deepEqual(themes, ['porcelain', 'slate', 'plum-smoke', 'editor-dark', 'studio-black']);
   for (const theme of themes) {
     document.querySelector(`[data-action="theme"][data-id="${theme}"]`).click();
     assert.equal(document.documentElement.dataset.theme, theme);
@@ -160,11 +278,41 @@ test('all full-screen styles open without an active timer and retain working clo
     assert.equal(fullscreen?.id, 'focus-fullscreen', mode);
     assert.equal(document.querySelector('#focus-fullscreen').dataset.modeTheme, mode);
     assert.match(document.querySelector('#fullscreen-clock').textContent, /^\d+:\d{2}$/);
+    assert.equal(document.querySelector('#fullscreen-pause').hidden, true);
     assert.equal(document.activeElement.id, 'fullscreen-close');
     if (mode === 'flip') assert.ok(document.querySelectorAll('.fullscreen-flap').length >= 4);
     document.querySelector('#fullscreen-close').click();
     assert.equal(fullscreen, null);
   }
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('full-screen pause and resume keep the local focus session open', async t => {
+  const seed = initialState(), now = Date.now();
+  seed.quests.push({ id: 'fullscreen-task', title: 'Focus task', project: null, target: 25, focus: 0, completed: null });
+  seed.timer = { quest: 'fullscreen-task', mode: 'focus', started: now, created: now, remaining: 25 * 60000, duration: 25 * 60000, project: null };
+  const app = await openWorkspace(seed); t.after(() => app.dom.window.close());
+  const { document, window } = app;
+  let fullscreen = null;
+  Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => fullscreen });
+  window.HTMLElement.prototype.requestFullscreen = async function () { fullscreen = this; document.dispatchEvent(new window.Event('fullscreenchange')); };
+  document.exitFullscreen = async () => { fullscreen = null; document.dispatchEvent(new window.Event('fullscreenchange')); };
+  document.querySelector('[data-action="fullscreen-focus"]').click();
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const control = document.querySelector('#fullscreen-pause');
+  assert.equal(control.hidden, false);
+  assert.equal(control.getAttribute('aria-label'), 'Pause timer');
+  assert.equal(control.textContent.trim(), '');
+  assert.ok(control.querySelector('.fullscreen-pause-icon'));
+  control.click();
+  assert.equal(app.saved().timer.started, null);
+  assert.equal(control.getAttribute('aria-label'), 'Resume timer');
+  assert.equal(control.dataset.action, 'resume');
+  assert.equal(fullscreen?.id, 'focus-fullscreen');
+  control.click();
+  assert.ok(Number.isFinite(app.saved().timer.started));
+  assert.equal(control.getAttribute('aria-label'), 'Pause timer');
+  assert.equal(fullscreen?.id, 'focus-fullscreen');
   assert.deepEqual(app.errors.map(error => error.message), []);
 });
 
@@ -336,7 +484,7 @@ test('React alarm popup escapes its label and keeps the stop control functional'
   dom.window.document.querySelector('button').click(); assert.equal(stopped, true);
 });
 
-test('enabling sync on a fresh device does not upload default areas over existing cloud progress', async t => {
+test('a fresh device ignores a retired cloud Area record', async t => {
   const seed = initialState(); let change, writes = 0;
   const cloud = { device: 'A', status: async () => ({ user: { uid: 'test-user', email: 'fixture@example.com' } }),
     watch: async () => ({}), unwatch: async () => ({}),
@@ -347,11 +495,10 @@ test('enabling sync on a fresh device does not upload default areas over existin
   app.document.querySelector('[data-cloud-task="sync"]').click();
   await new Promise(resolve => setTimeout(resolve, 300));
   assert.equal(writes, 0);
-  const remote = initialState(); remote.areas[0].xp = 900;
-  const record = [...workspaceRecords(remote).values()].find(record => record.kind === 'area' && record.key === remote.areas[0].id);
+  const record = { id: workspaceKey('area', 'Mind'), kind: 'area', key: 'Mind', data: { value: { id: 'Mind', name: 'Learning', xp: 900 } } };
   change({ kind: 'workspace', uid: 'test-user', records: [record] });
   await new Promise(resolve => setTimeout(resolve, 300));
-  assert.equal(app.saved().areas[0].xp, 900); assert.equal(writes, 0);
+  assert.equal(app.saved().areas, undefined);
   assert.deepEqual(app.errors.map(error => error.message), []);
 });
 
@@ -534,6 +681,13 @@ test('recurring task creation after cutoff uses the calendar date and appears at
   assert.ok(block); assert.equal(block.dataset.start, '900');
   assert.match(block.textContent, /Daily reading/);
   assert.equal(block.style.top, '1320px');
+  ctx.plannerDrag = { block: block.dataset.plannerBlock, offset: 0 };
+  const track = document.querySelector('.planner-track');
+  track.getBoundingClientRect = () => ({ top: 0 });
+  assert.equal(ctx.plannerDropSlot(track, 88 * 16).start, 960);
+  track.dispatchEvent(new window.MouseEvent('drop', { bubbles: true, cancelable: true, clientY: 88 * 16 }));
+  assert.equal(app.saved().quests.find(quest => quest.id === task.id).reminderTime, '16:00');
+  ctx.plannerDrag = undefined;
   ctx.setTaskScheduleTime(ctx.byId(ctx.state.quests, task.id), ''); ctx.save(); ctx.render(now);
   assert.equal(document.querySelector(`[data-planner-block="primary:${task.id}"]`), null);
   assert.deepEqual(app.errors.map(error => error.message), []);
@@ -658,13 +812,21 @@ test('journal date changes display the correct title after editing another day',
   const title = document.querySelector('#journal-page-title');
   title.value = 'Edited today'; title.dispatchEvent(new window.Event('input', { bubbles: true }));
   document.querySelector(`[data-journal="open"][data-key="${prior}"]`).click();
+  assert.equal(document.querySelector('#journal-page-title').value, 'Edited today');
+  document.querySelector('.unsaved-dialog button').click();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  document.querySelector(`[data-journal="open"][data-key="${prior}"]`).click();
+  document.querySelector('.unsaved-dialog .primary').click();
+  await new Promise(resolve => setTimeout(resolve, 10));
   assert.equal(document.querySelector('#journal-page-title').value, 'Prior title');
   const priorTitle = document.querySelector('#journal-page-title');
   priorTitle.value = 'Edited prior'; priorTitle.dispatchEvent(new window.Event('input', { bubbles: true }));
   document.querySelector('[data-journal="today"]').click();
+  document.querySelector('.unsaved-dialog .primary').click();
+  await new Promise(resolve => setTimeout(resolve, 10));
   assert.equal(document.querySelector('#journal-page-title').value, 'Edited today');
-  assert.equal(app.saved().journalTitles[prior], 'Prior title');
-  assert.equal(app.saved().journalTitles[today], 'Today title');
+  assert.equal(app.saved().journalTitles[prior], 'Edited prior');
+  assert.equal(app.saved().journalTitles[today], 'Edited today');
   document.querySelector('[data-journal="save"]').click();
   document.querySelector(`[data-journal="open"][data-key="${prior}"]`).click();
   document.querySelector('[data-journal="save"]').click();
@@ -706,6 +868,24 @@ test('journal recovery draft preserves the text node and caret while typing', as
   assert.equal(selection.anchorOffset, 7);
   assert.equal(document.activeElement, editor);
   assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('Backspace removes an empty journal block in one press and preserves neighboring text',async t=>{
+  const date=require('../src/domain/game').dateKey(Date.now());
+  for(const type of ['heading','text','quote']){
+    const seed=initialState();seed.journalBlocks={[date]:[{id:'first',type:'text',text:'Keep this',html:'<p>Keep this</p>'},{id:'empty',type,text:'',html:'<p><br></p>'},{id:'last',type:'text',text:'Last block'}]};
+    const app=await openWorkspace(seed);t.after(()=>app.dom.window.close());const ctx=app.window.wayfarerWorkspace;ctx.page='journal';ctx.journalDay=date;ctx.render();
+    const editor=app.document.querySelector('[data-block-text="empty"]');ctx.placeJournalCaret(editor,0);editor.dispatchEvent(new app.window.KeyboardEvent('keydown',{key:'Backspace',bubbles:true,cancelable:true}));
+    assert.deepEqual(Array.from(ctx.journalDocumentBlocks(),b=>b.id),['first','last']);assert.equal(app.document.activeElement.dataset.blockText,'first');const caret=app.document.createRange();caret.selectNodeContents(app.document.activeElement);caret.setEnd(app.window.getSelection().anchorNode,app.window.getSelection().anchorOffset);assert.equal(caret.toString(),'Keep this');assert.equal(ctx.journalDocumentBlocks()[0].text,'Keep this');
+    assert.equal(app.saved().journalBlocks[date].length,3);app.document.querySelector('[data-journal="save"]').click();assert.equal(app.saved().journalBlocks[date].length,2);assert.deepEqual(app.errors.map(e=>e.message),[]);
+  }
+});
+
+test('Backspace on the sole empty heading leaves one writable text block',async t=>{
+  const date=require('../src/domain/game').dateKey(Date.now()),seed=initialState();seed.journalBlocks={[date]:[{id:'only',type:'heading',text:''}]};
+  const app=await openWorkspace(seed);t.after(()=>app.dom.window.close());const ctx=app.window.wayfarerWorkspace;ctx.page='journal';ctx.journalDay=date;ctx.render();
+  let editor=app.document.querySelector('[data-block-text]');ctx.placeJournalCaret(editor,0);editor.dispatchEvent(new app.window.KeyboardEvent('keydown',{key:'Backspace',bubbles:true,cancelable:true}));
+  assert.equal(ctx.journalDocumentBlocks().length,1);assert.equal(ctx.journalDocumentBlocks()[0].type,'text');editor=app.document.querySelector('[data-block-text]');ctx.placeJournalCaret(editor,0);editor.dispatchEvent(new app.window.KeyboardEvent('keydown',{key:'Backspace',bubbles:true,cancelable:true}));assert.equal(ctx.journalDocumentBlocks().length,1);
 });
 
 test('journal block formatting keeps one editor per block after repeated refreshes', async t => {
@@ -813,10 +993,29 @@ test('notification rows survive marking read and refresh when a new alert arrive
   assert.ok(document.querySelectorAll('.history-entry').length <= 20);
   const panel = document.querySelector('[data-history-scroll="notifications"]');
   panel.scrollTop = 4000; panel.dispatchEvent(new window.Event('scroll'));
+  assert.ok(Number(panel.querySelector('[role="listitem"]').getAttribute('aria-posinset')) > 1, 'scroll alone loads later history entries');
   window.wayfarerWorkspace.render();
   assert.ok(document.querySelectorAll('.history-entry').length > 0, 'refresh keeps a scrolled history visible');
   assert.ok(document.querySelectorAll('.history-entry').length <= 20);
   assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('upcoming reminders use bounded history rows and remain accessible beyond the first twenty', async t => {
+  const seed=initialState();
+  seed.quests=Array.from({length:100},(_,i)=>({id:'upcoming-'+i,title:'Upcoming task '+i,target:25,focus:0,completed:null,plannedDate:'2030-01-01',reminderTime:'12:00'}));
+  const app=await openWorkspace(seed);t.after(()=>app.dom.window.close());
+  app.document.querySelector('[data-page="notifications"]').click();
+  await new Promise(resolve=>setTimeout(resolve,20));
+  const panel=app.document.querySelector('[data-history-scroll="upcoming-notifications"]');
+  assert.ok(panel);assert.equal(panel.querySelectorAll('.history-entry').length,20);
+  assert.equal(panel.querySelector('[role="listitem"]').getAttribute('aria-setsize'),'100');
+  panel.scrollTop=96*99;panel.dispatchEvent(new app.window.Event('scroll'));
+  assert.match(panel.textContent,/Upcoming task 99/,'scroll alone reaches the last reminder');
+  app.window.wayfarerWorkspace.render();
+  assert.ok(panel.querySelectorAll('.history-entry').length<=20);assert.match(panel.textContent,/Upcoming task 99/);
+  panel.querySelector('[data-id="upcoming-99"]').click();
+  assert.match(app.document.querySelector('#dialog').textContent,/Upcoming task 99/);
+  assert.deepEqual(app.errors.map(error=>error.message),[]);
 });
 
 test('report filters refresh history rows even when the scroll window is unchanged', async t => {
@@ -852,6 +1051,31 @@ test('report chart keeps one scroll handler after repeated filter renders', asyn
   panel.scrollLeft = 1600; panel.dispatchEvent(new window.Event('scroll'));
   assert.equal(redraws, 1, 'one scroll must draw one visible chart slice');
   assert.ok(svg.querySelectorAll('.report-bucket').length < 60);
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('Time by task loads more rows as its list scrolls', async t => {
+  const seed = initialState(), start = +new Date('2026-12-05T08:00:00');
+  for (let i = 0; i < 30; i++) {
+    seed.quests.push({ id: `report-task-${i}`, title: `Report task ${i}`, project: null, target: 25, completed: null });
+    seed.sessions.push({ id: `report-session-${i}`, mode: 'focus', quest: `report-task-${i}`, start: start + i * 60000, duration: 60000 });
+  }
+  const app = await openWorkspace(seed); t.after(() => app.dom.window.close());
+  const { document, window } = app;
+  document.querySelector('[data-page="history"]').click();
+  await new Promise(resolve => setTimeout(resolve, 15));
+  window.wayfarerWorkspace.reportFilters = { preset: 'custom', from: '2026-12-05', through: '2026-12-05', project: '' };
+  window.wayfarerWorkspace.render();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  const list = document.querySelector('.report-task-scroll');
+  assert.equal(list.querySelectorAll('.task-time').length, 12);
+  Object.defineProperties(list, { clientHeight: { value: 200 }, scrollHeight: { value: 800 } });
+  list.scrollTop = 700; list.dispatchEvent(new window.Event('scroll'));
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(list.querySelectorAll('.task-time').length, 24);
+  list.dispatchEvent(new window.Event('scroll'));
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(list.querySelectorAll('.task-time').length, 30);
   assert.deepEqual(app.errors.map(error => error.message), []);
 });
 
