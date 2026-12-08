@@ -8,7 +8,7 @@ module.exports = {
   files: ['**/*'],
   asar: true,
   npmRebuild: false,
-  publish: null,
+  publish: [{ provider: 'github', owner: 'VAbhijith2003github', repo: 'wayfarer' }],
   win: {
     target: [{ target: 'nsis', arch: ['x64'] }],
     icon: 'src/assets/icons/wayfarer-diamond-tick.ico',

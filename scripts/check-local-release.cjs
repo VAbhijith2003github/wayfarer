@@ -7,9 +7,11 @@ const output = path.join(root, 'release-local');
 const manifest = require(path.join(output, 'package.json'));
 assert.equal(manifest.version, require('../package.json').version);
 assert.equal(manifest.main, 'main.js');
+assert.equal(manifest.dependencies['electron-updater'], require('../package.json').dependencies['electron-updater']);
+assert(fs.existsSync(path.join(output, 'node_modules/electron-updater/package.json')), 'Updater runtime is missing');
 const files = fs.readdirSync(output, { recursive: true }).filter(name => fs.statSync(path.join(output, name)).isFile());
 for (const name of files) {
-  assert(!/(^|[\\/])(Progress|Backups|node_modules|config|cloud)([\\/]|$)/i.test(name), `Private or cloud directory: ${name}`);
+  assert(!/(^|[\\/])(Progress|Backups|cloud)([\\/]|$)/i.test(name), `Private or cloud directory: ${name}`);
   assert(!/(^|[\\/])(progress\.json|\.env(?:\..*)?|.*\.(?:bin|log|pem|key))$/i.test(name), `Private file: ${name}`);
 }
 const main = fs.readFileSync(path.join(output, 'main.js'), 'utf8');

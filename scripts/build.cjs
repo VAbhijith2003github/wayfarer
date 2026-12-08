@@ -35,6 +35,8 @@ define: { ...common.define, 'process.env.NODE_ENV': '"production"' } });
 if (localOnly) {
   const html = path.join(output, 'renderer/index.html');
   fs.writeFileSync(html, fs.readFileSync(html, 'utf8').replace('<script defer src="generated/cloud.js"></script>', '').replace("https://*.googleapis.com", ''));
-  fs.writeFileSync(path.join(output, 'package.json'), JSON.stringify({ name: 'wayfarer', productName: 'Wayfarer', version: require('../package.json').version, main: 'main.js' }, null, 2));
+  const { version, description, author, dependencies } = require('../package.json');
+  fs.writeFileSync(path.join(output, 'package.json'), JSON.stringify({ name: 'wayfarer', productName: 'Wayfarer', version, description, author, main: 'main.js', dependencies }, null, 2));
+  fs.copyFileSync(path.join(root, 'package-lock.json'), path.join(output, 'package-lock.json'));
 }
 console.log(`Built desktop app in ${outputName}/ (${localOnly ? 'local only' : 'development with cloud'}).`);

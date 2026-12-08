@@ -30,6 +30,8 @@ jobs:
           name: wayfarer-windows-local
           path: |
             release/Wayfarer-Setup-*-x64.exe
+            release/Wayfarer-Setup-*-x64.exe.blockmap
+            release/latest.yml
             release/SHA256SUMS.txt
             release/release.json
       - name: Prepare GitHub release
@@ -38,4 +40,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:GITHUB_REF_NAME --verify-tag --draft --title "Wayfarer $env:GITHUB_REF_NAME — Local-only" --notes 'Windows x64. Offline workspace, no account and no cloud sync. Unsigned installer: Windows may show an unknown-publisher warning. Back up your workspace before updating.' release/Wayfarer-Setup-*-x64.exe release/SHA256SUMS.txt release/release.json
+          $assets = Get-ChildItem release/Wayfarer-Setup-*-x64.exe, release/Wayfarer-Setup-*-x64.exe.blockmap, release/latest.yml, release/SHA256SUMS.txt, release/release.json | ForEach-Object FullName
+          gh release create $env:GITHUB_REF_NAME --verify-tag --draft --title "Wayfarer $env:GITHUB_REF_NAME — Local-only" --notes 'Windows x64. Offline workspace, no account and no cloud sync. Unsigned installer: Windows may show an unknown-publisher warning. Back up your workspace before updating.' $assets

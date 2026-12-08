@@ -8,7 +8,7 @@
     "start": "npm run build && electron .",
     "test": "npm run build && node scripts/test.cjs",
     "build": "node scripts/build.cjs",
-    "build:local": "node scripts/build.cjs --local-only",
+    "build:local": "node scripts/build.cjs --local-only && npm ci --omit=dev --ignore-scripts --prefix release-local",
     "test:offline": "npm run build && node scripts/check-sdk-offline.cjs",
     "check:local": "node scripts/check-local-release.cjs",
     "dist:win": "npm run build:local && npm run check:local && electron-builder --config electron-builder.cjs --win --x64 --publish never && node scripts/release-metadata.cjs"
@@ -26,5 +26,8 @@
     "@grpc/grpc-js": "1.14.7"
   },
   "description": "A local-first desktop workspace for tasks, focus, journals and habits",
-  "author": "Abhijith"
+  "author": "Abhijith",
+  "dependencies": {
+    "electron-updater": "6.8.12"
+  }
 }

@@ -9,12 +9,13 @@ const { EventEmitter } = require('node:events');
 
 // Exercise actual main-process handlers without a Windows desktop, real tray,
 // notifications, shortcuts or user profile. This is not live OS delivery proof.
-async function openDesktop(t, { customProfile = true } = {}) {
+async function openDesktop(t, { customProfile = true, localOnly = false, packaged = false, updater = null } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'wayfarer-shell-'));
   const windows = [], notifications = [], trays = [], handlers = new Map(), intervals = [];
   const ipcMain = new EventEmitter(); ipcMain.handle = (name, handler) => handlers.set(name, handler);
   const app = new EventEmitter();
   Object.assign(app, {
+    isPackaged: packaged,
     commandLine: { getSwitchValue: name => name === 'user-data-dir' && customProfile ? directory : '', hasSwitch: () => false },
     getPath: name => path.join(directory, name), setPath() {}, setName() {}, getAppPath: () => directory,
     setAppUserModelId(value) { this.appId = value; }, setToastActivatorCLSID() {},
@@ -62,7 +63,7 @@ async function openDesktop(t, { customProfile = true } = {}) {
     screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1366, height: 768 } }) },
     powerMonitor: new EventEmitter(), shell: { writeShortcutLink: () => true }, dialog: {} };
   const entry = path.resolve(__dirname, '../src/desktop/main.js'), requireFromMain = createRequire(entry);
-  const context = { __WAYFARER_LOCAL_ONLY__: false, require: name => name === 'electron' ? electron : requireFromMain(name), __dirname: path.dirname(entry),
+  const context = { __WAYFARER_LOCAL_ONLY__: localOnly, require: name => name === 'electron' ? electron : name === 'electron-updater' ? { autoUpdater: updater } : requireFromMain(name), __dirname: path.dirname(entry),
     process: { platform: 'win32', argv: [], execPath: 'X:/Disposable/Wayfarer.exe' }, console, AbortController,
     setInterval: (...args) => { const timer = setInterval(...args); intervals.push(timer); return timer; },
     clearInterval, setTimeout, clearTimeout };
@@ -91,6 +92,25 @@ test('desktop window controls minimize, toggle maximization and hide to tray wit
   assert.ok(main.webContents.sent.some(([name]) => name === 'notifications:open-overview'));
   tray.menu.find(item => item.label === 'Notifications').click();
   assert.ok(main.webContents.sent.some(([name]) => name === 'notifications:open-centre'));
+});
+
+test('packaged local release waits for approved quit before installing a downloaded update', async t => {
+  const updater = new EventEmitter();
+  updater.checkForUpdates = async () => {};
+  updater.quitAndInstall = (...args) => { updater.installArgs = args; };
+  const desktop = await openDesktop(t, { customProfile: false, localOnly: true, packaged: true, updater });
+  assert.equal(updater.autoDownload, true);
+  assert.equal(updater.autoInstallOnAppQuit, false);
+  updater.emit('update-downloaded', { version: '2.1.5' });
+  assert.ok(desktop.tray.menu.some(item => item.label.includes('Update ready')));
+  desktop.tray.menu.find(item => item.label === 'Quit Wayfarer').click();
+  desktop.main.close();
+  desktop.send('unsaved:close-result', false);
+  assert.equal(updater.installArgs, undefined);
+  desktop.tray.menu.find(item => item.label === 'Quit Wayfarer').click();
+  desktop.main.close();
+  desktop.send('unsaved:close-result', true);
+  assert.deepEqual(updater.installArgs, [true, false]);
 });
 
 test('installed build preserves the personal app identity across upgrades', async t => {

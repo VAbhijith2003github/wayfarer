@@ -183,6 +183,8 @@ if (!app.requestSingleInstanceLock()) {
     let keepInTray = true;
     let quitting = false;
     let toldAboutTray = false;
+    let releaseUpdater = null;
+    let releaseReady = false;
     const window = mainWindow = new BrowserWindow({
       width: 1300, height: 880, minWidth: 780, minHeight: 620,
       title: 'Wayfarer', backgroundColor: '#edf0f6', autoHideMenuBar: true, icon: appIcon,
@@ -234,6 +236,7 @@ if (!app.requestSingleInstanceLock()) {
       const token = alarmToken;
       tray.setContextMenu(Menu.buildFromTemplate([
         { label: 'Open Wayfarer', click: () => revealWindow() },
+        ...(releaseReady ? [{ label: 'Update ready · installs when you quit', enabled: false }] : []),
         { label: 'Today’s Plan', click: () => revealWindow('notifications:open-overview') },
         { label: unread ? 'Notifications (' + unread + ' unread)' : 'Notifications', click: () => revealWindow('notifications:open-centre') },
         { type: 'separator' },
@@ -290,6 +293,27 @@ if (!app.requestSingleInstanceLock()) {
     window.once('ready-to-show', () => {
       if (!startHidden || !tray) window.show();
     });
+    if (__WAYFARER_LOCAL_ONLY__ && app.isPackaged && process.platform === 'win32' && !customProfile) {
+      releaseUpdater = require('electron-updater').autoUpdater;
+      releaseUpdater.autoDownload = true;
+      releaseUpdater.autoInstallOnAppQuit = false;
+      releaseUpdater.on('update-downloaded', info => {
+        releaseReady = true;
+        updateTray();
+        try {
+          if (Notification.isSupported()) new Notification({
+            title: 'Wayfarer update ready',
+            body: `Version ${info.version} will install when you quit Wayfarer.`
+          }).show();
+        } catch (error) { console.warn('Could not show update notice:', error.message); }
+      });
+      releaseUpdater.on('error', error => console.warn('Wayfarer update failed:', error.message));
+      const checkForUpdate = () => {
+        if (!releaseReady) releaseUpdater.checkForUpdates().catch(error => console.warn('Could not check for Wayfarer updates:', error.message));
+      };
+      setTimeout(checkForUpdate, 30000).unref();
+      setInterval(checkForUpdate, 6 * 60 * 60 * 1000).unref();
+    }
     app.on('before-quit', () => { quitting = true; });
 
     const notifications = new Map();
@@ -495,6 +519,12 @@ if (!app.requestSingleInstanceLock()) {
       closeRequested = false;
       if (!allowed) { quitting = false; return; }
       closeApproved = true;
+      if ((quitting || !keepInTray) && releaseReady && releaseUpdater) {
+        quitting = true;
+        releaseReady = false;
+        try { releaseUpdater.quitAndInstall(true, false); return; }
+        catch (error) { console.warn('Could not install Wayfarer update:', error.message); }
+      }
       if (quitting) app.quit(); else window.close();
     });
     window.on('close', event => {

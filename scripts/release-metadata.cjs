@@ -7,6 +7,8 @@ const { version } = require('../package.json');
 if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('A stable x.y.z release version is required.');
 const filename = `Wayfarer-Setup-${version}-x64.exe`;
 const installer = path.join(root, 'release', filename);
+const updateInfo = fs.readFileSync(path.join(root, 'release', 'latest.yml'), 'utf8');
+if (!updateInfo.includes(`version: ${version}`) || !updateInfo.includes(`url: ${filename}`)) throw Error('Update metadata does not match the installer.');
 const sha256 = createHash('sha256').update(fs.readFileSync(installer)).digest('hex');
 const metadata = {
   version, channel: 'Local-only',
