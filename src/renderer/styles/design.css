@@ -121,7 +121,7 @@
   --wash:#ded9c9;--shadow:0 3px 5px #42463b02,0 12px 32px #42463b05;
   color-scheme:light;
 }
-body:not(.popup-body){grid-template-columns:234px minmax(0,1fr);background:var(--bg);-webkit-font-smoothing:antialiased}
+body:not(.popup-body){grid-template-columns:246px minmax(0,1fr);background:var(--bg);-webkit-font-smoothing:antialiased}
 ::selection{background:color-mix(in srgb,var(--accent) 35%,transparent);color:var(--ink)}
 button,input,select,textarea{font-family:var(--font-ui)}
 button{min-height:35px;padding:7px 12px;font-size:12px;font-weight:550;border-radius:8px;border-color:var(--line);background:var(--panel);transition:background .16s var(--ease),border-color .16s var(--ease),box-shadow .16s var(--ease),transform .16s var(--ease)}
@@ -255,7 +255,7 @@ dialog::backdrop{background:#111c2290;backdrop-filter:blur(5px)}dialog[open]{ani
 @media(min-width:1450px){.hero{min-height:300px}.grid{grid-template-columns:1.3fr 1fr}.kanban{gap:18px}}
 @media(max-width:1140px){.theme-options{grid-template-columns:repeat(2,minmax(0,1fr))}.theme-sample{height:100px}.kanban{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:980px){
- body:not(.popup-body){grid-template-columns:190px minmax(0,1fr)}main{padding-inline:22px}.sidebar{padding:25px 12px 18px}.brand{font-size:21px;padding-inline:3px;gap:7px}.brand .crest{width:26px;font-size:26px}.brand small{font-size:7px}.sidebar nav button{padding-inline:10px;font-size:11px;gap:9px}.sidebar nav button.active:after{right:8px}
+ body:not(.popup-body){grid-template-columns:202px minmax(0,1fr)}main{padding-inline:22px}.sidebar{padding:25px 12px 18px}.brand{font-size:21px;padding-inline:3px;gap:7px}.brand .crest{width:26px;font-size:26px}.brand small{font-size:7px}.sidebar nav button{padding-inline:10px;font-size:11px;gap:9px}.sidebar nav button.active:after{right:8px}
  .sidebar-progress{margin-inline:2px;padding:13px}.sidebar-progress strong{font-size:23px}.sidebar-foot{margin-inline:3px}.top{margin-bottom:24px}.location-parent{display:none}.location-divider{display:none}.top button{font-size:11px;padding-inline:10px}.page-title h1{font-size:34px}.hero{padding:28px;min-height:255px}.hero h1{font-size:43px}.grid{grid-template-columns:minmax(0,1fr)}.card{padding:20px}.standing-card h2{font-size:31px}.timer{font-size:60px}.kanban-column{padding:13px}.calendar{padding:0}.calendar-header{padding:20px}.calendar-day{padding:6px;min-height:84px}.calendar-preview{font-size:8px}.journal-writing-surface{padding-inline:34px}.habit-month{padding:0}.habit-month-header{padding:22px 20px 12px}.habit-month-tools{padding-inline:20px;align-items:start}.habit-month-tools>.actions{margin-left:auto}.report-metrics .card{padding:18px}.report-metrics strong{font-size:27px}.report-metrics .eyebrow{font-size:8px}
 }
 @media(max-height:740px){.sidebar{padding-top:20px}.brand{padding-bottom:22px}.sidebar nav button{min-height:37px;padding-block:8px}.sidebar-progress{margin-top:22px;margin-bottom:18px;padding-block:12px}.sidebar-foot{padding-top:14px}}
