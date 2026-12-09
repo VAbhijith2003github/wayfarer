@@ -7,7 +7,6 @@ export function WorkspaceShell() {
   return (
     <>
       <header className={"window-titlebar"} aria-label={"Wayfarer title bar"}>
-        <span>{"Wayfarer"}</span>
         <div
           className={"window-controls"}
           role={"group"}
