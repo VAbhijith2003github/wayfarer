@@ -162,6 +162,7 @@ h2 {font-weight:600;letter-spacing:-.35px;}
   --surface-highlight: inset 0 1px #ffffff12;
 }
 body:not(.popup-body) {
+  padding-top: 0;
   background:
     radial-gradient(ellipse at 90% 8%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 44%),
     radial-gradient(ellipse at 28% 72%, color-mix(in srgb, var(--moss) 26%, transparent), transparent 48%),
@@ -169,9 +170,11 @@ body:not(.popup-body) {
   background-attachment: fixed;
 }
 .window-titlebar {
-  background: linear-gradient(to right, var(--side) var(--sidebar-width), var(--bg) var(--sidebar-width));
-  backdrop-filter: blur(18px);
+  background: transparent;
+  border: 0;
 }
+body:not(.popup-body) .sidebar { top: 0; height: 100vh; padding-top: 40px; }
+body:not(.popup-body) main { padding-top: 32px; }
 .sidebar {
   overflow-y: auto;
   background: linear-gradient(155deg, color-mix(in srgb, var(--side) 90%, var(--moss)), var(--side) 60%);
