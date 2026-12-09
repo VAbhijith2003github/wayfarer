@@ -169,7 +169,7 @@ body:not(.popup-body) {
   background-attachment: fixed;
 }
 .window-titlebar {
-  background: color-mix(in srgb, var(--bg) 73%, transparent);
+  background: linear-gradient(to right, var(--side) var(--sidebar-width), var(--bg) var(--sidebar-width));
   backdrop-filter: blur(18px);
 }
 .sidebar {
