@@ -206,11 +206,20 @@ export function installClock(ctx) {
       ctx.$("#clock-second-hand").style.rotate = seconds * 6 + "deg";
     }
     const remaining = ctx.clockTimerRemaining(clock.timer, now);
+    const form = ctx.$("#clock-timer-form");
+    const minutes = form?.querySelector('[name="minutes"]');
+    const seconds = form?.querySelector('[name="seconds"]');
+    const draftSeconds = Number(minutes?.value) * 60 + Number(seconds?.value);
+    const validDraft = minutes?.value !== "" && seconds?.value !== "" &&
+      minutes?.checkValidity() && seconds?.checkValidity() &&
+      Number.isSafeInteger(draftSeconds) && draftSeconds > 0 && draftSeconds <= 59999;
+    const previewing = clock.timer.endsAt === null && validDraft &&
+      draftSeconds * 1000 !== clock.timer.duration;
     ctx.$("#clock-countdown").textContent = ctx.clockFormat(
-      Math.ceil(remaining / 1000),
+      previewing ? draftSeconds : Math.ceil(remaining / 1000),
     );
     ctx.$("#clock-countdown-progress").value =
-      100 * (1 - remaining / clock.timer.duration);
+      previewing ? 0 : 100 * (1 - remaining / clock.timer.duration);
     ctx.$("#clock-stopwatch-status").textContent =
       clock.stopwatch.startedAt !== null
         ? "Running"
@@ -254,6 +263,10 @@ export function installClock(ctx) {
       ctx.save();
       ctx.render(now);
     });
+  ctx.lifecycle.listen(ctx.boardView, "input", (event) => {
+    if (event.target.closest("#clock-timer-form") && ctx.page === "clock-tools")
+      ctx.paintClockTools(ctx.state.clock, Date.now());
+  });
   function openClockAlarm(now, alarm) {
     ctx.$("#dialog").addEventListener("close", ctx.stopAlarmPreview, {
       once: true,
@@ -279,13 +292,32 @@ export function installClock(ctx) {
           </button>
           {"\n    "}
           <input
-            type={"number"}
+            type={"text"}
             name={unit}
+            inputMode={"numeric"}
+            pattern={"[0-9]{1,2}"}
+            maxLength={2}
             min={min}
             max={max}
             required={true}
             aria-label={label}
             defaultValue={String(value).padStart(2, "0")}
+            onInput={event => {
+              const input = event.currentTarget;
+              if (!/^\d{0,2}$/.test(input.value)) {
+                input.value = input.dataset.lastAccepted ?? String(value).padStart(2, "0");
+              } else {
+                input.dataset.lastAccepted = input.value;
+              }
+              const valid = input.value !== "" && Number(input.value) >= min && Number(input.value) <= max;
+              input.setCustomValidity(input.value === "" || valid ? "" : `${label} must be between ${min} and ${max}.`);
+              const error = document.getElementById("alarm-form-error");
+              if (error) error.textContent = input.validationMessage;
+            }}
+            onBlur={event => {
+              const input = event.currentTarget;
+              if (input.value && input.checkValidity()) input.value = input.value.padStart(2, "0");
+            }}
             {...(unit === "hour"
               ? {
                   autoFocus: true,
@@ -576,6 +608,10 @@ export function installClock(ctx) {
       input.value = String(
         min + ((Number(input.value) - min + Number(step) + range) % range),
       ).padStart(2, "0");
+      input.dataset.lastAccepted = input.value;
+      input.setCustomValidity("");
+      const error = ctx.$("#alarm-form-error");
+      if (error) error.textContent = "";
       return;
     } else if (action === "clock-toggle-alarm") {
       const alarm = clock.alarms.find((item) => item.id === key);

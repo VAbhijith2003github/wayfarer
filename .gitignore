@@ -10,5 +10,6 @@ Backups/
 dist/
 release/
 release-local/
+release-app/
 work/
 .validation/

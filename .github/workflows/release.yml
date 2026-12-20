@@ -1,4 +1,4 @@
-name: Windows local-only release
+name: Windows desktop release
 on:
   workflow_dispatch:
   push:
@@ -10,6 +10,14 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Require release tag from desktop-releases
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $releaseCommit = git rev-parse origin/desktop-releases
+          if ((git rev-parse HEAD) -ne $releaseCommit) { throw 'Release tags must point to the current desktop-releases commit' }
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -27,7 +35,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - uses: actions/upload-artifact@v4
         with:
-          name: wayfarer-windows-local
+          name: wayfarer-windows
           path: |
             release/Wayfarer-Setup-*-x64.exe
             release/Wayfarer-Setup-*-x64.exe.blockmap
@@ -40,5 +48,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $assets = Get-ChildItem release/Wayfarer-Setup-*-x64.exe, release/Wayfarer-Setup-*-x64.exe.blockmap, release/latest.yml, release/SHA256SUMS.txt, release/release.json | ForEach-Object FullName
-          gh release create $env:GITHUB_REF_NAME --verify-tag --draft --title "Wayfarer $env:GITHUB_REF_NAME — Local-only" --notes 'Windows x64. Offline workspace, no account and no cloud sync. Unsigned installer: Windows may show an unknown-publisher warning. Back up your workspace before updating.' $assets
+          gh release create $env:GITHUB_REF_NAME --verify-tag --draft --title "Wayfarer $env:GITHUB_REF_NAME" --notes 'Windows x64. Local workspace only; cloud sync is unavailable in this release. Unsigned installer: Windows may show an unknown-publisher warning. Back up your workspace before updating.' release/Wayfarer-Setup-*-x64.exe release/Wayfarer-Setup-*-x64.exe.blockmap release/latest.yml release/SHA256SUMS.txt release/release.json

@@ -723,8 +723,11 @@ export function installJournal(ctx) {
       }
       ctx.closeJournalMenu();
       ctx.render();
-      if (action === "open")
-        document.querySelector("#journal-page-title").focus();
+      if (action === "open" || action === "focus") {
+        const entry = ctx.boardView.querySelector("#journal-entry");
+        entry?.scrollIntoView({ block: "start", behavior: "smooth" });
+        entry?.querySelector("#journal-page-title")?.focus({ preventScroll: true });
+      }
       return;
     }
     const typeControl = event.target.closest("[data-block-type]");

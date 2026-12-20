@@ -5,6 +5,7 @@ import { createCommands as createNotificationCommands } from "../commands/notifi
 import { createCommands as createTaskEditorCommands } from "../commands/taskEditor";
 import React from "react";
 import * as Views from "../../features/ui";
+import { readAppTime } from "../../../../domain/time-entry";
 export function installWorkspaceController(ctx) {
   const {
     startOverviewTimer,
@@ -709,16 +710,6 @@ export function installWorkspaceController(ctx) {
           (hour < 12 || hour === 24 ? " AM" : " PM")
       : String(hour).padStart(2, "0") + ":" + minute;
   }
-  function readAppTime(value) {
-    const [clock, period] = value.trim().toUpperCase().split(/\s+/);
-    if (!period) return clock;
-    const [hour, minute] = clock.split(":").map(Number);
-    return (
-      String((hour % 12) + (period === "PM" ? 12 : 0)).padStart(2, "0") +
-      ":" +
-      String(minute).padStart(2, "0")
-    );
-  }
   const dueLabel = (time) =>
     ctx
       .appTimeFormatter({
@@ -1118,6 +1109,7 @@ export function installWorkspaceController(ctx) {
         ctx.pendingBreak = {
           workspace: ctx.state,
           created: now,
+          completed: true,
         };
       ctx.save();
       if (ctx.page !== "journal" && ctx.page !== "settings") ctx.render(now);
@@ -1345,6 +1337,9 @@ export function installWorkspaceController(ctx) {
       !quest.completed &&
       !ctx.isFocusLocked(ctx.state, quest)
     ) {
+      const today = ctx.dayInfo(ctx.state, now).key;
+      const day = ctx.state.days[today];
+      quest.archivedCommitmentDate = day?.quests.includes(quest.id) ? today : null;
       quest.archivedAt = now;
       for (const day of Object.values(ctx.state.days)) {
         if (!day.settled)
@@ -1387,10 +1382,15 @@ export function installWorkspaceController(ctx) {
     }
     if (action === "restore-task" && quest?.archivedAt) {
       delete quest.archivedAt;
+      const today = ctx.dayInfo(ctx.state, now).key;
+      const day = ctx.state.days[today];
+      const restoredToToday = quest.archivedCommitmentDate === today && day && !day.settled;
+      if (restoredToToday && !day.quests.includes(quest.id)) day.quests.push(quest.id);
+      delete quest.archivedCommitmentDate;
       ctx.$("#dialog").close();
       ctx.save();
       ctx.render(now);
-      ctx.notify("Task restored to Backlog.");
+      ctx.notify(restoredToToday ? "Task restored to Today." : "Task restored to Backlog.");
       return;
     }
     if (
@@ -1735,11 +1735,13 @@ export function installWorkspaceController(ctx) {
     const markingDone = action === "complete" && quest && !quest.completed;
     if (markingDone) {
       const endingFocus = ctx.state.timer?.mode === "focus";
+      const completedFocus = endingFocus && ctx.state.timer.remaining <= ctx.elapsed(ctx.state.timer, now);
       ctx.complete(ctx.state, quest, now);
       if (endingFocus && !ctx.state.timer)
         ctx.pendingBreak = {
           workspace: ctx.state,
           created: now,
+          completed: completedFocus,
         };
       ctx.notify(
         "Task completed · +" +
@@ -1772,10 +1774,11 @@ export function installWorkspaceController(ctx) {
         ctx.pendingBreak = {
           workspace: ctx.state,
           created: now,
+          completed: false,
         };
       ctx.pause(ctx.state, now);
       ctx.state.timer = null;
-      ctx.notify("Session logged.");
+      ctx.notify(ctx.pendingBreak?.completed === false ? "Focus ended early. Time logged." : "Session logged.");
     }
     if (action) {
       ctx.save();
@@ -1809,7 +1812,7 @@ export function installWorkspaceController(ctx) {
     if (event.target.id !== "settings-form") return;
     event.preventDefault();
     const data = new FormData(event.target);
-    const reminderTime = ctx.readAppTime(data.get("reminderTime"));
+    const reminderTime = ctx.readAppTime(data.get("reminderTime"), data.get("reminderTimePeriod"));
     const reminderTimeChanged =
       reminderTime !== (ctx.state.settings.reminderTime ?? "09:00");
     const now = Date.now();
@@ -1821,7 +1824,7 @@ export function installWorkspaceController(ctx) {
       ...ctx.state.settings,
       focus: Number(data.get("focus")),
       rest: Number(data.get("rest")),
-      cutoff: ctx.readAppTime(data.get("cutoff")),
+      cutoff: ctx.readAppTime(data.get("cutoff"), data.get("cutoffPeriod")),
       timeFormat: data.get("timeFormat") === "12" ? "12" : "24",
       floatingTimer: data.has("floatingTimer"),
       keepInTray: data.has("keepInTray"),

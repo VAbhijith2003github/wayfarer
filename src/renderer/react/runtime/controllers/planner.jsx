@@ -456,7 +456,7 @@ export function installPlanner(ctx) {
       </>,
       "Save block",
       (data) => {
-        const start = ctx.plannerMinutes(ctx.readAppTime(data.get("start")));
+        const start = ctx.plannerMinutes(ctx.readAppTime(data.get("start"), data.get("startPeriod")));
         const duration = Number(data.get("duration"));
         const title = data.get("title").trim();
         if (

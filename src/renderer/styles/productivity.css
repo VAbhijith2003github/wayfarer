@@ -1006,13 +1006,18 @@ label[for="fullscreen-theme"] { color: inherit; font: inherit; }
 .settings-general .settings-timer-fields { display: grid; gap: 12px; margin: 0; }
 .settings-general .settings-save { border-top: 1px solid var(--line); padding-top: 16px; gap: 12px; }
 .settings-general .settings-save > span { margin-right: auto; }
-.settings-general .settings-reminder { grid-template-columns: minmax(100px, 140px) minmax(0, 1fr); }
+.settings-general .settings-reminder { grid-template-columns: minmax(185px, 185px) minmax(0, 1fr); }
 .settings-general .settings-lead input { max-width: 110px; }
 @container (max-width: 400px) {
   .settings-time-row, .settings-general .settings-reminder { grid-template-columns: minmax(0, 1fr); }
 }
 
 .window-titlebar { padding-right: 0; }
+.app-time-entry { display: inline-flex; align-items: center; gap: 6px; max-width: 230px; width: 100%; }
+.app-time-entry-wrap { display: inline-grid; gap: 4px; max-width: 230px; width: 100%; }
+.app-time-entry input { width: 105px; min-width: 0; flex: 0 0 105px; }
+.app-time-entry select { width: 75px; flex: none; }
+.app-time-error { color: var(--bad); font-size: 11px; }
 .window-controls { display: flex; align-self: stretch; margin-left: auto; -webkit-app-region: no-drag; }
 .window-controls button {
   display: grid; place-items: center; width: 46px; min-height: 0; padding: 0;

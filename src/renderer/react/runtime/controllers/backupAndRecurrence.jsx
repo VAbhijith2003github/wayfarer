@@ -342,9 +342,9 @@ export function installBackupAndRecurrence(ctx) {
                         </div>
                         <div className={"small muted"}>
                           {item.quests}
-                          {" quests \xB7 "}
+                          {item.quests === 1 ? " task \xB7 " : " tasks \xB7 "}
                           {item.journals}
-                          {" journal pages"}
+                          {item.journals === 1 ? " journal page" : " journal pages"}
                         </div>
                       </div>
                       <button type={"button"} data-backup-preview={item.id}>

@@ -197,8 +197,7 @@ export function JournalWorkspace(props) {
                     {"\n            "}
                     <div>
                       <strong>
-                        {Math.floor(focused / ctx.MINUTE)}
-                        {"m"}
+                        {ctx.safeMinutes(focused)}
                       </strong>
                       <small>{"focus logged"}</small>
                     </div>

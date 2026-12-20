@@ -1,17 +1,20 @@
 {
   "name": "wayfarer",
   "productName": "Wayfarer",
-  "version": "2.1.5",
+  "version": "2.1.8",
   "private": true,
   "main": "dist/main.js",
   "scripts": {
     "start": "npm run build && electron .",
     "test": "npm run build && node scripts/test.cjs",
     "build": "node scripts/build.cjs",
-    "build:local": "node scripts/build.cjs --local-only && npm ci --omit=dev --ignore-scripts --prefix release-local",
-    "test:offline": "npm run build && node scripts/check-sdk-offline.cjs",
+    "build:local": "node scripts/build.cjs --local-only",
+    "build:cloud-preview": "node scripts/build.cjs --cloud-preview",
+    "build:release": "node scripts/build.cjs --package && npm ci --omit=dev --ignore-scripts --prefix release-app",
+    "test:offline": "npm run build:cloud-preview && node scripts/check-sdk-offline.cjs",
     "check:local": "node scripts/check-local-release.cjs",
-    "dist:win": "npm run build:local && npm run check:local && electron-builder --config electron-builder.cjs --win --x64 --publish never && node scripts/release-metadata.cjs"
+    "check:release": "node scripts/check-release.cjs",
+    "dist:win": "npm run build:release && npm run check:release && electron-builder --config electron-builder.cjs --win --x64 --publish never && node scripts/release-metadata.cjs"
   },
   "devDependencies": {
     "electron": "45.5.0",
@@ -28,6 +31,6 @@
   "description": "A local-first desktop workspace for tasks, focus, journals and habits",
   "author": "Abhijith",
   "dependencies": {
-    "electron-updater": "6.8.12"
+    "electron-updater": "^6.8.12"
   }
 }

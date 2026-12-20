@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { initialState } = require('../src/domain/game');
-const { makeSleepPause, applySleepPause } = require('../src/domain/sleep-pause');
+const { makeSleepPause, applySleepPause, resumeSleepingSharedTimerLocally } = require('../src/domain/sleep-pause');
 const { createPowerPause } = require('../src/desktop/power/power-pause');
 function workspace(shared = false) {
   const state = initialState();
@@ -45,16 +45,42 @@ test('an old sleep event never replaces a different new session', () => {
   const s = workspace(), event = makeSleepPause(s, 20000, () => 'event'); s.timer.created = 30000;
   assert.equal(applySleepPause(s, event), false); assert.equal(s.timer.created, 30000);
 });
-test('main-process suspension saves synchronously and durable marker survives restart until saved acknowledgement', t => {
+test('a legacy shared sleep pause can continue locally without adding sleep time', () => {
+  const s = workspace(true);
+  applySleepPause(s, makeSleepPause(s, 20000, () => 'operation'));
+  assert.equal(resumeSleepingSharedTimerLocally(s, 30000), true);
+  assert.equal(s.timer.started, 30000);
+  assert.equal(s.timer.remaining, 50000);
+  assert.equal(s.timer.shared, undefined);
+  assert.equal(s.cloudWorkspaceSync.liveCommand.action, 'sleep');
+  assert.deepEqual(s.cloudWorkspaceSync.liveCleanup, { timerId: 'shared-sleep' });
+  require('../src/domain/game').pause(s, 40000);
+  assert.equal(s.quests[0].focus, 20000);
+  assert.equal(s.sessions.length, 2);
+});
+
+test('sleep no longer creates a pause, while old durable markers can still be acknowledged', t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'wayfarer-sleep-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   let saved = workspace(); const sent = [], monitor = new EventEmitter();
   const store = { load: () => ({ state: structuredClone(saved) }), save: state => { saved = structuredClone(state); } };
   const power = createPowerPause({ directory, store, powerMonitor: monitor, now: () => 20000, send: event => sent.push(event) });
-  monitor.emit('suspend'); assert.equal(saved.timer.started, null); assert.equal(saved.quests[0].focus, 10000); assert.equal(sent.length, 1);
-  const recovered = createPowerPause({ directory, store, powerMonitor: new EventEmitter(), send: () => {} });
+  monitor.emit('suspend'); monitor.emit('resume');
+  assert.equal(saved.timer.started, 10000); assert.equal(saved.quests[0].focus, 0); assert.equal(sent.length, 0);
+  assert.equal(power.pending(), null);
+  const oldEvent = makeSleepPause(saved, 20000, () => 'legacy');
+  fs.writeFileSync(path.join(directory, 'sleep-pause.json'), JSON.stringify(oldEvent));
+  const recovered = createPowerPause({ directory });
   assert.equal(recovered.pending().at, 20000);
   const stale = workspace(); recovered.protect(stale); assert.equal(stale.timer.started, null);
   recovered.acknowledge('wrong-id'); assert.ok(recovered.pending()); recovered.acknowledge(recovered.pending().id); assert.equal(recovered.pending(), null);
-  monitor.emit('resume'); assert.equal(sent.at(-1).at, 20000);
+});
+
+test('a running local timer includes elapsed sleep time and settles on wake', () => {
+  const state = workspace();
+  require('../src/domain/game').tick(state, 80000);
+  assert.equal(state.timer, null);
+  assert.equal(state.sessions.length, 1);
+  assert.equal(state.sessions[0].duration, 60000);
+  assert.equal(state.quests[0].focus, 60000);
 });

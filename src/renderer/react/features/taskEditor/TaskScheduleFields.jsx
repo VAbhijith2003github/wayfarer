@@ -1,5 +1,6 @@
 import React from "react";
 import { useWorkspace } from "../../state/WorkspaceContext";
+import { AppTimeInput } from "./AppTimeInput";
 export function TaskScheduleFields(props) {
   const ctx = useWorkspace();
   const { task = {} } = props;
@@ -8,11 +9,7 @@ export function TaskScheduleFields(props) {
       <label>
         {"Scheduled time "}
         <small>{"Optional"}</small>
-        <input
-          name={"scheduledTime"}
-          type={"time"}
-          defaultValue={task.reminderTime}
-        />
+        <AppTimeInput name={"scheduledTime"} value={task.reminderTime ?? ""} optional />
       </label>
       {"\n    "}
       <p

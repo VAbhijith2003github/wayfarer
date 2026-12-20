@@ -21,7 +21,8 @@ export function installSyncController(ctx) {
         busy: ctx.cloudTaskSyncBusy || ctx.cloudAccountBusy,
         online: navigator.onLine,
         liveCommand:
-          ctx.state.cloudWorkspaceSync?.liveCommand?.operationId ?? null,
+          ctx.state.cloudWorkspaceSync?.liveCommand?.operationId ??
+          ctx.state.cloudWorkspaceSync?.liveCleanup?.timerId ?? null,
         timerVersion: ctx.state.timer?.sharedVersion ?? null,
         taskEnded: Boolean(
           ctx.state.timer?.shared &&

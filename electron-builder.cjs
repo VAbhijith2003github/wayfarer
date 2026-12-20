@@ -4,7 +4,7 @@ module.exports = {
   appId: 'Wayfarer.Personal',
   productName: 'Wayfarer',
   electronVersion: devDependencies.electron,
-  directories: { app: 'release-local', output: 'release' },
+  directories: { app: 'release-app', output: 'release' },
   files: ['**/*'],
   asar: true,
   npmRebuild: false,

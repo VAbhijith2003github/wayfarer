@@ -3,8 +3,12 @@ const path = require('node:path');
 const { buildSync } = require('esbuild');
 
 const root = path.resolve(__dirname, '..');
-const localOnly = process.argv.includes('--local-only');
-const outputName = localOnly ? 'release-local' : 'dist';
+const packaged = process.argv.includes('--package');
+const legacyLocal = process.argv.includes('--local-only');
+const cloudPreview = process.argv.includes('--cloud-preview');
+if (cloudPreview && (legacyLocal || packaged)) throw Error('Cloud preview cannot be packaged as a release.');
+const localOnly = !cloudPreview;
+const outputName = packaged ? 'release-app' : legacyLocal ? 'release-local' : 'dist';
 const output = path.resolve(root, outputName);
 // Only generated output is cleared. Profiles and saves live outside this tree.
 if (output !== path.join(root, outputName) || !output.startsWith(root + path.sep)) throw Error('Unexpected build directory.');
@@ -32,11 +36,11 @@ buildSync({ ...common, entryPoints: {
   'alarm-popup': 'src/renderer/react/AlarmPopup.jsx'
 }, outdir: `${outputName}/renderer/generated`, platform: 'browser', format: 'iife', target: 'chrome144', minify: true,
 define: { ...common.define, 'process.env.NODE_ENV': '"production"' } });
-if (localOnly) {
+if (localOnly || packaged) {
   const html = path.join(output, 'renderer/index.html');
-  fs.writeFileSync(html, fs.readFileSync(html, 'utf8').replace('<script defer src="generated/cloud.js"></script>', '').replace("https://*.googleapis.com", ''));
+  if (localOnly) fs.writeFileSync(html, fs.readFileSync(html, 'utf8').replace('<script defer src="generated/cloud.js"></script>', '').replace("https://*.googleapis.com", ''));
   const { version, description, author, dependencies } = require('../package.json');
   fs.writeFileSync(path.join(output, 'package.json'), JSON.stringify({ name: 'wayfarer', productName: 'Wayfarer', version, description, author, main: 'main.js', dependencies }, null, 2));
   fs.copyFileSync(path.join(root, 'package-lock.json'), path.join(output, 'package-lock.json'));
 }
-console.log(`Built desktop app in ${outputName}/ (${localOnly ? 'local only' : 'development with cloud'}).`);
+console.log(`Built desktop app in ${outputName}/ (${cloudPreview ? 'private cloud preview' : 'local only'}).`);

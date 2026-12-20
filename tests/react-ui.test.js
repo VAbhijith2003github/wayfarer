@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { JSDOM, VirtualConsole } = require('jsdom');
@@ -60,6 +61,78 @@ test('unsaved settings require a decision before leaving and save before navigat
   await new Promise(resolve => setTimeout(resolve, 30));
   assert.equal(app.saved().settings.focus, 41);
   assert.equal(document.querySelector('#view').dataset.page, 'quests');
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('time fields format compact digits before blur and keep their saved meaning', async t => {
+  const seed = initialState();
+  seed.settings.timeFormat = '12';
+  const app = await openWorkspace(seed); t.after(() => app.window.close());
+  app.document.querySelector('[data-page="settings"]').click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const input = app.document.querySelector('#settings-form [name="reminderTime"]');
+  input.focus();
+  input.value = '';
+  for (const digit of '0300') {
+    input.value += digit;
+    input.dispatchEvent(new app.window.Event('input', { bubbles: true }));
+  }
+  assert.equal(input.value, '3:00');
+  assert.equal(app.document.activeElement, input);
+  input.value += 'x';
+  input.dispatchEvent(new app.window.Event('input', { bubbles: true }));
+  assert.equal(input.value, '3:00', 'letters are rejected immediately');
+  const period = app.document.querySelector('#settings-form [name="reminderTimePeriod"]');
+  period.value = 'PM';
+  period.dispatchEvent(new app.window.Event('change', { bubbles: true }));
+  app.document.querySelector('#settings-form').dispatchEvent(new app.window.Event('submit', { bubbles: true, cancelable: true }));
+  assert.equal(app.saved().settings.reminderTime, '15:00');
+  app.document.querySelector('[data-action="new"]').click();
+  const form = app.document.querySelector('#form');
+  form.elements.title.value = 'Afternoon task';
+  const scheduled = form.elements.scheduledTime;
+  scheduled.value = '300';
+  scheduled.dispatchEvent(new app.window.Event('input', { bubbles: true }));
+  assert.equal(scheduled.value, '3:00');
+  form.elements.scheduledTimePeriod.value = 'PM';
+  form.dispatchEvent(new app.window.Event('submit', { bubbles: true, cancelable: true }));
+  assert.equal(app.saved().quests.find(task => task.title === 'Afternoon task')?.reminderTime, '15:00');
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('typing a colon time keeps the minutes editable until 11:10 is complete', async t => {
+  const seed = initialState(); seed.settings.timeFormat = '12';
+  const app = await openWorkspace(seed); t.after(() => app.window.close());
+  app.document.querySelector('[data-page="settings"]').click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const input = app.document.querySelector('#settings-form [name="reminderTime"]');
+  input.focus();
+  input.value = '';
+  for (const [character, expected] of [['1', '1'], ['1', '11'], [':', '11:'], ['1', '11:1'], ['0', '11:10']]) {
+    input.value += character;
+    input.dispatchEvent(new app.window.Event('input', { bubbles: true }));
+    assert.equal(input.value, expected);
+  }
+  app.document.querySelector('#settings-form [name="reminderTimePeriod"]').value = 'PM';
+  app.document.querySelector('#settings-form').dispatchEvent(new app.window.Event('submit', { bubbles: true, cancelable: true }));
+  assert.equal(app.saved().settings.reminderTime, '23:10');
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('four-digit times remain typeable after ambiguous third digits', async t => {
+  const app = await openWorkspace(); t.after(() => app.window.close());
+  app.document.querySelector('[data-page="settings"]').click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const input = app.document.querySelector('#settings-form [name="reminderTime"]');
+  for (const [entry, expected] of [['1100', '11:00'], ['1110', '11:10'], ['2220', '22:20'], ['300', '03:00']]) {
+    input.value = '';
+    for (const [index, digit] of [...entry].entries()) {
+      input.value += digit;
+      input.dispatchEvent(new app.window.Event('input', { bubbles: true }));
+      if (index === 2 && /^[012]/.test(entry)) assert.equal(input.value, entry.slice(0, 3));
+    }
+    assert.equal(input.value, expected);
+  }
   assert.deepEqual(app.errors.map(error => error.message), []);
 });
 
@@ -170,7 +243,7 @@ test('React preserves every workspace route, desktop shell, and safe dialog defa
   assert.deepEqual(app.errors.map(error => error.message), []);
 });
 
-test('sidebar account shows identity and live connection changes on every route', async t => {
+test('sidebar account shows identity and live connection changes on every route', { skip: !fs.existsSync(path.join(__dirname, '../dist/renderer/generated/cloud.js')) }, async t => {
   const seed = initialState();
   seed.cloudWorkspaceSync = { uid: 'sidebar-user', enabled: true, acknowledged: Object.fromEntries([...workspaceRecords(seed)].map(([key, record]) => [key, JSON.stringify(record)])), pending: {} };
   let change;
@@ -208,6 +281,12 @@ test('sidebar account shows identity and live connection changes on every route'
   await new Promise(resolve => setTimeout(resolve, 30));
   assert.equal(document.querySelector('#view').dataset.page, 'settings');
   assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('local-only build hides cloud account access', { skip: fs.existsSync(path.join(__dirname, '../dist/renderer/generated/cloud.js')) }, async t => {
+  const app = await openWorkspace(); t.after(() => app.dom.window.close());
+  assert.equal(app.document.querySelector('.sidebar-account'), null);
+  assert.equal(app.document.querySelector('[data-page="cloud-account"]'), null);
 });
 
 test('production sign-in stays local until first-sync confirmation is accepted', async t => {
@@ -1016,6 +1095,104 @@ test('upcoming reminders use bounded history rows and remain accessible beyond t
   panel.querySelector('[data-id="upcoming-99"]').click();
   assert.match(app.document.querySelector('#dialog').textContent,/Upcoming task 99/);
   assert.deepEqual(app.errors.map(error=>error.message),[]);
+});
+
+test('clearing task filters clears the displayed search and restores results', async t => {
+  const seed = initialState();
+  seed.quests.push({ id: 'qa-search', title: 'Visible task', target: 25, focus: 0, completed: null });
+  const app = await openWorkspace(seed); t.after(() => app.window.close());
+  const { document, window } = app;
+  document.querySelector('[data-page="quests"]').click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const search = document.querySelector('#quest-search');
+  search.value = 'nomatch';
+  search.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.equal(document.querySelector('#quest-search').value, 'nomatch');
+  document.querySelector('[data-qv-clear]').click();
+  assert.equal(document.querySelector('#quest-search').value, '');
+  assert.equal(document.querySelector('[data-qv-clear]').disabled, true);
+  assert.match(document.querySelector('#view').textContent, /Visible task/);
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('ending a paused focus interval reports an early end and keeps the break action', async t => {
+  const seed = initialState();
+  seed.quests.push({ id: 'qa-focus', title: 'QA focus', target: 25, focus: 2000, completed: null });
+  seed.timer = { quest: 'qa-focus', mode: 'focus', started: null, created: Date.now() - 2000, remaining: 25 * 60000 - 2000, duration: 25 * 60000 };
+  const app = await openWorkspace(seed); t.after(() => app.window.close());
+  app.document.querySelector('[data-action="stop"]').click();
+  const card = app.document.querySelector('.timer-card');
+  assert.match(card.textContent, /Focus ended early/);
+  assert.doesNotMatch(card.textContent, /Focus complete/);
+  assert.ok(card.querySelector('[data-action="rest"]'));
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('idle countdown previews input changes before Start', async t => {
+  const app = await openWorkspace(); t.after(() => app.window.close());
+  const { document, window } = app;
+  document.querySelector('[data-page="clock-tools"]').click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  document.querySelector('[data-action="clock-view"][data-id="timer"]').click();
+  const form = document.querySelector('#clock-timer-form');
+  form.elements.minutes.value = '0';
+  form.elements.minutes.dispatchEvent(new window.Event('input', { bubbles: true }));
+  form.elements.seconds.value = '3';
+  form.elements.seconds.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.equal(document.querySelector('#clock-countdown').textContent, '00:00:03');
+  assert.equal(app.saved().clock?.timer.duration ?? 300000, 300000);
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('journal Open page scrolls to the editor and sub-minute focus is consistent', async t => {
+  const seed = initialState();
+  seed.sessions.push({ id: 'qa-short-focus', mode: 'focus', quest: null, start: Date.now() - 4000, duration: 2000 });
+  const app = await openWorkspace(seed); t.after(() => app.window.close());
+  const { document, window } = app;
+  assert.equal(document.querySelector('.overview-logged strong').textContent, '<1 min');
+  let scrolled = null;
+  window.HTMLElement.prototype.scrollIntoView = function () { scrolled = this.id; };
+  document.querySelector('[data-page="journal"]').click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  document.querySelector('[data-journal="focus"]').click();
+  assert.equal(scrolled, 'journal-entry');
+  assert.equal(document.activeElement.id, 'journal-page-title');
+  assert.match(document.querySelector('.snapshot-stats').textContent, /<1 min/);
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('restoring an archived Today task returns it to Today', async t => {
+  const { dateKey } = require('../src/domain/game');
+  const today = dateKey(Date.now());
+  const seed = initialState();
+  seed.quests.push({ id: 'qa-archive', title: 'Archive and restore', target: 25, focus: 0, completed: null });
+  seed.days[today] = { due: Date.now() + 86400000, quests: ['qa-archive'], settled: false };
+  const app = await openWorkspace(seed); t.after(() => app.window.close());
+  const { document } = app;
+  document.querySelector('[data-page="quests"]').click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  document.querySelector('[data-action="quest-details"][data-id="qa-archive"]').click();
+  document.querySelector('[data-action="edit-task-details"]').click();
+  document.querySelector('[data-action="archive-task"]').click();
+  assert.equal(app.saved().days[today].quests.includes('qa-archive'), false);
+  document.querySelector('[data-action="archived-tasks"]').click();
+  document.querySelector('[data-action="restore-task"][data-id="qa-archive"]').click();
+  assert.equal(app.saved().days[today].quests.includes('qa-archive'), true);
+  assert.equal(app.saved().quests.find(task => task.id === 'qa-archive').archivedAt, undefined);
+  assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('backup list uses task wording and singular journal page', async t => {
+  const app = await openWorkspace(); t.after(() => app.window.close());
+  const { document, window } = app;
+  window.wayfarerProgress.backups = async () => ({ backups: [{ id: `backup_daily_${Date.now()}`, reason: 'daily', quests: 1, journals: 1 }] });
+  document.querySelector('[data-page="settings"]').click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  document.querySelector('[data-priority="backups"]').click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.match(document.querySelector('.backup-list').textContent, /1 task · 1 journal page/);
+  assert.doesNotMatch(document.querySelector('.backup-list').textContent, /quest/);
+  assert.deepEqual(app.errors.map(error => error.message), []);
 });
 
 test('report filters refresh history rows even when the scroll window is unchanged', async t => {

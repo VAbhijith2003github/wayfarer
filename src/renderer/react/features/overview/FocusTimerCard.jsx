@@ -13,7 +13,7 @@ export function FocusTimerCard(props) {
           {timer?.mode === "rest"
             ? "Rest interval"
             : ready
-              ? "Focus complete"
+              ? ready.completed ? "Focus complete" : "Focus ended early"
               : "Focus timer"}
           {timer?.shared ? " · Shared across devices" : ""}
         </div>

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, screen, shell, dialog, Notification, Tray, Menu, nativeImage, powerMonitor } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, shell, dialog, Notification, Tray, Menu, nativeImage } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -98,8 +98,7 @@ if (!app.requestSingleInstanceLock()) {
       });
       app.once('before-quit', () => googleAbort?.abort());
     }
-    const powerPause = require('./power/power-pause').createPowerPause({ directory: app.getPath('userData'), store, powerMonitor,
-      send: event => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('power:sleep-pause', event); } });
+    const powerPause = require('./power/power-pause').createPowerPause({ directory: app.getPath('userData') });
     ipcMain.handle('power:pending', event => event.sender === mainWindow?.webContents ? powerPause.pending() : null);
     ipcMain.on('power:ack', (event, id) => { if (event.sender === mainWindow?.webContents) powerPause.acknowledge(id); });
     let backupPreview = null;
@@ -293,7 +292,7 @@ if (!app.requestSingleInstanceLock()) {
     window.once('ready-to-show', () => {
       if (!startHidden || !tray) window.show();
     });
-    if (__WAYFARER_LOCAL_ONLY__ && app.isPackaged && process.platform === 'win32' && !customProfile) {
+    if (app.isPackaged && process.platform === 'win32' && !customProfile) {
       releaseUpdater = require('electron-updater').autoUpdater;
       releaseUpdater.autoDownload = true;
       releaseUpdater.autoInstallOnAppQuit = false;

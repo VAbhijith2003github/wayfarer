@@ -102,6 +102,7 @@ export function installSharedTimer(ctx) {
         ctx.pendingBreak = {
           workspace: ctx.state,
           created: snapshot.ended.at,
+          completed: snapshot.ended.reason === "complete",
         };
       ctx.save();
       ctx.syncFocusAudio();
@@ -140,7 +141,7 @@ export function installSharedTimer(ctx) {
       uid = ctx.cloudAccountUser.uid;
     try {
       const pending = ctx.state.cloudWorkspaceSync.liveCommand;
-      const snapshot = pending
+      let snapshot = pending
         ? await window.wayfarerCloudAccount.commandLiveTimer(pending)
         : await window.wayfarerCloudAccount.getLiveTimer();
       if (snapshot.error) throw Error(snapshot.error);
@@ -150,10 +151,24 @@ export function installSharedTimer(ctx) {
         ctx.restoringBackup
       )
         return;
-      if (pending) {
-        delete ctx.state.cloudWorkspaceSync.liveCommand;
-        ctx.save();
+      const cleanup = ctx.state.cloudWorkspaceSync.liveCleanup;
+      if (cleanup) {
+        // An older version may have paused a shared timer during sleep. If it
+        // was resumed locally while offline, close only that paused cloud copy.
+        if (!snapshot.conflict && snapshot.timer?.id === cleanup.timerId && snapshot.timer.started === null) {
+          snapshot = await window.wayfarerCloudAccount.commandLiveTimer({
+            action: "end",
+            version: snapshot.version,
+            operationId: ctx.id(),
+            issuedAt: Date.now(),
+            project: snapshot.timer.project ?? null,
+          });
+          if (snapshot.error) throw Error(snapshot.error);
+        }
+        delete ctx.state.cloudWorkspaceSync.liveCleanup;
       }
+      if (pending) delete ctx.state.cloudWorkspaceSync.liveCommand;
+      if (pending || cleanup) ctx.save();
       await ctx.receiveLiveTimer(snapshot, workspace, uid);
       const timer = ctx.state.timer;
       const task = timer?.quest && ctx.byId(ctx.state.quests, timer.quest);
@@ -193,9 +208,24 @@ export function installSharedTimer(ctx) {
       return false;
     }
     if (ctx.state.cloudWorkspaceSync.liveCommand?.action === "sleep") {
-      await ctx.syncLiveTimer();
+      if (navigator.onLine !== false && ctx.cloudConnection === "live")
+        await ctx.syncLiveTimer();
       if (ctx.state.cloudWorkspaceSync.liveCommand?.action === "sleep") {
-        ctx.notify("Reconnect to sync the sleep pause before resuming.");
+        const previousTimer = ctx.state.timer;
+        if (action === "resume" && ctx.resumeSleepingSharedTimerLocally(ctx.state, Date.now())) {
+          if (!ctx.save()) {
+            ctx.state.timer = previousTimer;
+            delete ctx.state.cloudWorkspaceSync.liveCleanup;
+            ctx.notify("The timer could not be saved. Please try again.");
+            return false;
+          }
+          ctx.syncFocusAudio();
+          ctx.syncPopup();
+          ctx.render();
+          ctx.notify("Resumed on this device. Focus history will sync when connected.");
+          return true;
+        }
+        ctx.notify("Reconnect to finish syncing the earlier sleep pause.");
         return false;
       }
     }
