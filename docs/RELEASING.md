@@ -1,6 +1,6 @@
 # Wayfarer desktop releases
 
-The isolated test app and the installed app use the same desktop source. Test new changes with a separate `--user-data-dir` profile before merging a release into `main`. The default test build and production installer are local-only. The installer contains an updater but no cloud UI, Firebase configuration, or workspace save. Existing local saves keep their format. Cloud data and encrypted credentials are left untouched on existing devices, but this build does not connect to them. A private cloud preview can still be built explicitly with `npm run build:cloud-preview` for later development.
+`main` contains both mobile and desktop development. `desktop-beta` is the isolated desktop test branch. `desktop-releases` is the production desktop source and contains no mobile app. Promote reviewed desktop changes there before building a public release. The default test build and production installer are local-only. The installer contains an updater but no cloud UI, Firebase configuration, or workspace save. Existing local saves keep their format. Cloud data and encrypted credentials are left untouched on existing devices, but this build does not connect to them. A private cloud preview can still be built explicitly with `npm run build:cloud-preview` for later development.
 
 ## Build and check
 
@@ -14,9 +14,9 @@ The release folder contains `Wayfarer-Setup-<version>-x64.exe`, its `.blockmap`,
 
 ## Promote a tested build
 
-1. Test the desktop changes in an isolated profile, then merge the reviewed desktop beta commit into `main`.
+1. Test desktop changes in an isolated profile, then promote the reviewed desktop files from `desktop-beta` to `desktop-releases`. Keep `mobile/` out of the release branch.
 2. Bump the version and commit the matching lockfile. Keep a backup of the existing personal save before installing on a machine already in use.
-3. Push a matching `vX.Y.Z` tag from `main`. CI tests and builds a **draft** release. Review and smoke-test the exact installer before publishing the draft.
+3. Push a matching `vX.Y.Z` tag from `desktop-releases`. CI rejects tags outside that branch, tests, and builds a **draft** release. Review and smoke-test the exact installer before publishing the draft.
 4. Publish the draft with its installer, `.blockmap`, and `latest.yml`. The installed updater checks for a higher published version on startup and every six hours. It downloads in the background and installs after an approved **Quit Wayfarer**; closing to the tray does not install it. The first updater-capable version must be installed manually.
 5. Update the website's `public/release.json` using its `npm run release:set` command, test, and deploy so new users download the same version.
 
