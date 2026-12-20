@@ -32,6 +32,10 @@ export function installAccount(ctx) {
         cloudTaskSyncBusy = value;
       },
     },
+    cloudConnectionCheckedAt: {
+      get: () => cloudConnectionCheckedAt,
+      set: (value) => { cloudConnectionCheckedAt = value; },
+    },
     cloudTaskSyncMessage: {
       get: () => cloudTaskSyncMessage,
       set: (value) => {
@@ -87,6 +91,7 @@ export function installAccount(ctx) {
   let cloudAccountBusy = false;
   let cloudTaskSyncBusy = false;
   let cloudTaskSyncMessage = "";
+  let cloudConnectionCheckedAt = null;
   let cloudGooglePending = false;
   let cloudPasswordReset = false;
   let cloudResetEmail = "";
@@ -118,11 +123,12 @@ export function installAccount(ctx) {
                 : await window.wayfarerCloudAccount.signIn(email, password);
       if (action !== "check" && action !== "reset-password")
         ctx.cloudAccountUser = result.user;
+      if (action === "check") ctx.cloudConnectionCheckedAt = Date.now();
       ctx.cloudAccountMessage =
         action === "reset-password"
           ? "If an email/password account exists for this address, a reset link has been sent. Check your inbox and spam folder."
           : action === "check"
-            ? "Cloud connection verified."
+            ? "Connected"
             : action === "sign-out"
               ? "Signed out."
               : "You’re signed in. Your workspace is ready to sync.";
@@ -156,8 +162,7 @@ export function installAccount(ctx) {
       return;
     }
     if (!previousSync) {
-      // Opening a new device is not an edit to its default areas or blank day.
-      // Seed only these defaults so they cannot overwrite an existing cloud day.
+      // A blank day or journal is not an edit to an existing cloud record.
       const defaults = ctx.workspaceRecords(ctx.initialState());
       for (const [key, record] of ctx.workspaceRecords(ctx.state)) {
         const emptyDay =
@@ -206,7 +211,8 @@ export function installAccount(ctx) {
         for (const record of batch) {
           if (!result.uploaded.includes(record.operationId))
             throw Error("A task was not acknowledged. Retry sync.");
-          sync.acknowledged[record.id] = JSON.stringify({
+          if (record.kind === "area" && record.data === null) delete sync.acknowledged[record.id];
+          else sync.acknowledged[record.id] = JSON.stringify({
             id: record.id,
             kind: record.kind,
             key: record.key,
@@ -215,6 +221,7 @@ export function installAccount(ctx) {
           if (sync.pending[record.id]?.operationId === record.operationId)
             delete sync.pending[record.id];
         }
+        if (result.serverRecords?.length) ctx.acceptWorkspaceSync(ctx.state, result.serverRecords, ctx.id);
         // Edits made while uploading form a new queued operation.
         ctx.captureWorkspaceSync(ctx.state, ctx.id);
         if (!ctx.save()) throw Error("Could not save sync progress locally.");
@@ -349,7 +356,7 @@ export function installAccount(ctx) {
       });
       if (ctx.save()) {
         ctx.cloudTaskSyncMessage =
-          "Sample task added locally. Click Enable cloud sync or Sync now to upload.";
+          "Sample task added locally. Click Enable cloud sync or Sync changes now to upload.";
         ctx.render();
       }
     }

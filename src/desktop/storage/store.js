@@ -1,14 +1,15 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
-const {pause,xpTotal,dateKey}=require('../../domain/game');
+const {pause,xpTotal,dateKey,migrateAreas}=require('../../domain/game');
 const rewardRules=require('../../domain/rewards');
 const VERSION=1;
-const valid=state=>state&&Array.isArray(state.quests)&&Array.isArray(state.areas)&&Array.isArray(state.projects)&&Array.isArray(state.sessions)&&Array.isArray(state.ledger)&&state.journal&&state.days&&state.settings;
+const valid=state=>state&&Array.isArray(state.quests)&&(state.areas===undefined||Array.isArray(state.areas))&&Array.isArray(state.projects)&&Array.isArray(state.sessions)&&Array.isArray(state.ledger)&&state.journal&&state.days&&state.settings;
 function readSave(file){
  if(fs.statSync(file).size>50*1024*1024)throw Error('This backup is too large to open.');
  const saved=JSON.parse(fs.readFileSync(file,'utf8'));
  if(saved.version!==VERSION||!valid(saved.state))throw Error('Unsupported or damaged save file.');
+ migrateAreas(saved.state);
  return saved;
 }
 function resumable(saved){
@@ -33,13 +34,13 @@ function safeRestoreState(state){
  if(!valid(state)||!object(state.settings)||!object(state.days)||!object(state.journal)||
   !number(state.settings.focus)||state.settings.focus<1||state.settings.focus>120||!number(state.settings.rest)||state.settings.rest<1||state.settings.rest>60||
   !/^([01]\d|2[0-3]):[0-5]\d$/.test(state.settings.cutoff))return false;
- if(!state.quests.every(q=>object(q)&&text(q.id)&&text(q.title)&&(q.area==null||text(q.area))&&number(q.target)&&q.target>0&&number(q.focus)&&q.focus>=0)||
-  !state.areas.every(a=>object(a)&&text(a.id)&&text(a.name)&&number(a.xp))||!state.projects.every(p=>object(p)&&text(p.id)&&text(p.name))||
+ if(!state.quests.every(q=>object(q)&&text(q.id)&&text(q.title)&&number(q.target)&&q.target>0&&number(q.focus)&&q.focus>=0)||
+  !state.projects.every(p=>object(p)&&text(p.id)&&text(p.name))||
   !state.sessions.every(s=>object(s)&&number(s.start)&&number(s.duration)&&s.duration>=0&&['focus','rest'].includes(s.mode))||
   !state.ledger.every(l=>object(l)&&number(l.at)&&number(l.amount)&&text(l.label))||!Object.values(state.journal).every(text))return false;
  const ids=new Set(state.quests.map(q=>q.id));if(ids.size!==state.quests.length)return false;
  if(!Object.values(state.days).every(d=>object(d)&&number(d.due)&&Array.isArray(d.quests)&&d.quests.every(id=>ids.has(id))))return false;
- if(state.recurringQuests&&(!Array.isArray(state.recurringQuests)||!state.recurringQuests.every(r=>object(r)&&text(r.id)&&text(r.title)&&(r.area==null||text(r.area))&&number(r.target)&&['daily','weekdays','weekly','custom'].includes(r.cadence)&&/^\d{4}-\d{2}-\d{2}$/.test(r.startDate)&&(!r.weekdays||Array.isArray(r.weekdays)&&r.weekdays.every(day=>Number.isInteger(day)&&day>=0&&day<7)))))return false;
+ if(state.recurringQuests&&(!Array.isArray(state.recurringQuests)||!state.recurringQuests.every(r=>object(r)&&text(r.id)&&text(r.title)&&number(r.target)&&['daily','weekdays','weekly','custom'].includes(r.cadence)&&/^\d{4}-\d{2}-\d{2}$/.test(r.startDate)&&(!r.weekdays||Array.isArray(r.weekdays)&&r.weekdays.every(day=>Number.isInteger(day)&&day>=0&&day<7)))))return false;
  if(state.journalBlocks&&(!object(state.journalBlocks)||!Object.values(state.journalBlocks).every(rows=>Array.isArray(rows)&&rows.every(b=>object(b)&&text(b.id)&&text(b.text)&&text(b.type)))))return false;
  if(state.habitMonths&&(!object(state.habitMonths)||!Object.values(state.habitMonths).every(rows=>Array.isArray(rows)&&rows.every(h=>object(h)&&text(h.id)&&text(h.name)&&(!h.checked||object(h.checked))))))return false;
  if(!rewardRules.valid(state.rewards))return false;
@@ -86,16 +87,16 @@ function createStore(directory,options={}){
    }
   },
   reset(state){
-   if(!valid(state))throw Error('Invalid reset data.');fs.mkdirSync(directory,{recursive:true});
+   if(!valid(state))throw Error('Invalid reset data.');migrateAreas(state);fs.mkdirSync(directory,{recursive:true});
    atomic(pendingReset,JSON.stringify({version:VERSION,savedAt:now(),state}));
    try{return finishReplacement(pendingReset,true)}catch(error){error.resetCommitted=true;throw error}
   },
   save(state){
-   if(!valid(state))throw Error('Invalid progress data.');const previous=this.load();
+   if(!valid(state))throw Error('Invalid progress data.');migrateAreas(state);const previous=this.load();
    fs.mkdirSync(directory,{recursive:true});
    const dailyPrefix='daily_'+dateKey(now())+'_';
    if(!archiveFiles().some(file=>file.startsWith(dailyPrefix)))archive(previous.state?previous:{version:VERSION,savedAt:now(),state},'daily');
-   if(previous.state&&!previous.recovered){fs.copyFileSync(primary,backup+'.tmp');fs.renameSync(backup+'.tmp',backup)}
+   if(previous.state&&!previous.recovered)atomic(backup,JSON.stringify({version:VERSION,savedAt:previous.savedAt,state:previous.state}));
    atomic(primary,JSON.stringify({version:VERSION,savedAt:now(),state}));
   },
   listSnapshots(){
@@ -116,7 +117,7 @@ function createStore(directory,options={}){
    atomic(resolved,JSON.stringify({version:VERSION,savedAt:saved.savedAt??now(),state:resumable(saved)},null,2));
   },
   restore(state){
-   if(!valid(state))throw Error('Invalid restore data.');const previous=this.load();
+   if(!valid(state))throw Error('Invalid restore data.');migrateAreas(state);const previous=this.load();
    if(previous.state)archive(previous,'before-restore');
    atomic(pendingRestore,JSON.stringify({version:VERSION,savedAt:now(),state:{...state,timer:null}}));
    try{return finishReplacement(pendingRestore,false)}catch(error){error.restoreCommitted=true;throw error}

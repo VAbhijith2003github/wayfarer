@@ -17,7 +17,7 @@ const recurrence=(()=>{
   return Math.floor((daysSinceStart + startDay) / 7) % interval === 0;
  }
  function occurrence(rule, date) {
-  return {id:'repeat-'+rule.id+'-'+date,title:rule.title,description:rule.description,area:rule.area,project:rule.project,target:rule.target,
+  return {id:'repeat-'+rule.id+'-'+date,title:rule.title,description:rule.description,project:rule.project,target:rule.target,
     plannedDate:date,reminderTime:rule.reminderTime,recurrenceId:rule.id,occurrenceDate:date,focus:0,completed:null,penance:null};
  }
  function reconcileElapsed(data, now=Date.now()) {

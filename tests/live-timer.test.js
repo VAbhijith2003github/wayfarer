@@ -33,6 +33,15 @@ test('both devices expiring produce the same single interval, capped at the dead
   const s = workspace(); applyLiveTimer(s, { ...a, version: 'v' }); applyLiveTimer(s, { ...b, version: 'v' });
   assert.equal(s.sessions.length, 1); assert.equal(s.quests[0].focus, 60000);
 });
+test('assigning a project during shared focus carries it into later intervals', () => {
+  const running = liveTimerTransition(blank, 'start', { mode: 'focus', quest: 'task', project: null, duration: 60000 }, 10000, () => 'shared-session');
+  const paused = liveTimerTransition(running, 'pause', { project: 'project' }, 20000);
+  assert.equal(paused.timer.project, 'project');
+  assert.equal(paused.lastSegment.project, 'project');
+  const resumed = liveTimerTransition(paused, 'resume', {}, 30000);
+  const ended = liveTimerTransition(resumed, 'end', {}, 40000);
+  assert.equal(ended.lastSegment.project, 'project');
+});
 test('mirrored timers never independently finalize history during local ticks or pause', () => {
   const s = workspace(); s.timer = start().timer;
   tick(s, 100000); pause(s, 100000);

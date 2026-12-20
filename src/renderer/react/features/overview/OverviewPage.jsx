@@ -1,5 +1,6 @@
 import React from "react";
 import { useWorkspace } from "../../state/WorkspaceContext";
+import { TodayTimeline } from "./TodayTimeline";
 export function OverviewPage(props) {
   const ctx = useWorkspace();
   const { day, today, now } = props;
@@ -107,6 +108,7 @@ export function OverviewPage(props) {
       </div>
       {"\n    "}
       {ctx.dashboardInsights(now, "overview")}
+      <TodayTimeline date={day.key} now={now} />
       {"\n    "}
       {ctx.personalPerformance(now)}
       {"\n    "}

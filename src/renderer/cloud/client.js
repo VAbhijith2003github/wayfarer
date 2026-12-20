@@ -155,34 +155,56 @@ function createCloudClient(config, sdk, host, { now = Date.now, random = () => c
         const cached = await sdk.getDocFromCache(ref(uid, 'workspaceRecords', record.id)).catch(error => {
           if (error.code === 'unavailable') return null; throw error;
         });
-        if (cached?.exists() && cached.data().operationId === record.operationId &&
+        if (!(record.kind === 'area' && record.data === null) && cached?.exists() && cached.data().operationId === record.operationId &&
             cached.data().payload === JSON.stringify({ id: record.id, kind: record.kind, key: record.key, data: record.data })) continue;
         changed.push(record);
       }
       if (!changed.length) return { uploaded: records.map(record => record.operationId), queued: true };
-      await reserve(0, changed.length);
-      const batch = sdk.writeBatch(db);
-      for (const record of changed) {
-        const { id, kind, key, data } = record;
-        batch.set(ref(uid, 'workspaceRecords', id), { payload: JSON.stringify({ id, kind, key, data }), operationId: record.operationId, modifiedAt: sdk.serverTimestamp() });
+      const projectUpdates = changed.filter(record => record.kind === 'session' && record.data?.value?.sharedSessionId);
+      const ordinary = changed.filter(record => !projectUpdates.includes(record));
+      const serverRecords = [];
+      if (projectUpdates.length) {
+        await reserve(projectUpdates.length, projectUpdates.length);
+        serverRecords.push(...await sdk.runTransaction(db, async transaction => {
+          const snapshots = await Promise.all(projectUpdates.map(record => transaction.get(ref(uid, 'workspaceRecords', record.id))));
+          return snapshots.map((snapshot, index) => {
+            const record = projectUpdates[index];
+            if (!snapshot.exists()) throw Error('The shared focus interval is not in the cloud yet. Retry sync.');
+            const remote = JSON.parse(snapshot.data().payload);
+            if (!validWorkspaceRecord(remote) || remote.id !== record.id || !remote.data?.value?.sharedSessionId || typeof record.data.value.project !== 'string') throw Error('The shared focus interval needs checking.');
+            const corrected = { ...remote, data: { ...remote.data, value: { ...remote.data.value, project: record.data.value.project } } };
+            if (remote.data.value.project !== corrected.data.value.project) transaction.set(ref(uid, 'workspaceRecords', record.id), {
+              payload: JSON.stringify(corrected), operationId: record.operationId, modifiedAt: sdk.serverTimestamp()
+            });
+            return corrected;
+          });
+        }));
       }
-      // commit() resolves on server acknowledgement, not local persistence.
-      // Observe the SDK's local cache before clearing the application's dirty
-      // records. IndexedDB then owns delivery, including after process restart.
-      const committed = batch.commit();
-      committed.catch(error => failure(error, changed, uid)).catch(() => {});
-      for (const record of changed) {
-        const saved = await sdk.getDocFromCache(ref(uid, 'workspaceRecords', record.id));
-        const expected = JSON.stringify({ id: record.id, kind: record.kind, key: record.key, data: record.data });
-        if (!saved.exists() || saved.data().payload !== expected) throw Error('Could not cache these changes locally.');
+      if (ordinary.length) {
+        await reserve(0, ordinary.length);
+        const batch = sdk.writeBatch(db);
+        for (const record of ordinary) {
+          const { id, kind, key, data } = record;
+          if (kind === 'area' && data === null) batch.delete(ref(uid, 'workspaceRecords', id));
+          else batch.set(ref(uid, 'workspaceRecords', id), { payload: JSON.stringify({ id, kind, key, data }), operationId: record.operationId, modifiedAt: sdk.serverTimestamp() });
+        }
+        // IndexedDB owns delivery after the local cache accepts the batch.
+        const committed = batch.commit();
+        committed.catch(error => failure(error, ordinary, uid)).catch(() => {});
+        for (const record of ordinary) {
+          const saved = await sdk.getDocFromCache(ref(uid, 'workspaceRecords', record.id));
+          const expected = JSON.stringify({ id: record.id, kind: record.kind, key: record.key, data: record.data });
+          if (record.kind === 'area' && record.data === null ? saved.exists() : !saved.exists() || saved.data().payload !== expected) throw Error('Could not cache these changes locally.');
+        }
       }
-      return { uploaded: records.map(record => record.operationId), queued: true };
+      return { uploaded: records.map(record => record.operationId), queued: true, serverRecords };
     },
     async getLiveTimer() { const uid = await signedIn(); if (timer) return timer; await reserve(1); const value = readTimer(await sdk.getDoc(ref(uid, 'liveTimer', 'current'))); assertScope(uid); timer = value; return timer; },
     async commandLiveTimer(command) {
       const uid = await signedIn();
       if (!command || typeof command.operationId !== 'string' || !/^[A-Za-z0-9_-]{1,180}$/.test(command.operationId) || !['start', 'pause', 'resume', 'end', 'expire', 'sleep'].includes(command.action) ||
-          !Number.isFinite(command.issuedAt) || command.version !== null && (typeof command.version !== 'string' || command.version.length > 100)) throw Error('Invalid shared timer action.');
+          !Number.isFinite(command.issuedAt) || command.version !== null && (typeof command.version !== 'string' || command.version.length > 100) ||
+          command.project != null && (typeof command.project !== 'string' || command.project.length > 180)) throw Error('Invalid shared timer action.');
       await host.allowance('check');
       if (command.action === 'start') {
         let timeout;

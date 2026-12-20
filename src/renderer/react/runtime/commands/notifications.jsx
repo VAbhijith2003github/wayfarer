@@ -22,18 +22,16 @@ export function createCommands(ctx) {
     if (ctx.page === "notifications") ctx.mountNotificationCentre(now);
   }
   function mountNotificationCentre(now) {
-    const top =
-      ctx.boardView.querySelector('[data-history-scroll="notifications"]')
-        ?.scrollTop ?? 0;
+    const offsets = new Map([...ctx.boardView.querySelectorAll('[data-history-scroll]')].map(panel=>[panel.dataset.historyScroll,panel.scrollTop]));
     ctx.regions.render(ctx.boardView, ctx.notificationCentre(now));
-    const panel = ctx.boardView.querySelector(
-      '[data-history-scroll="notifications"]',
-    );
-    if (!panel) return;
-    const total = (ctx.state.notifications?.length ?? 0) * 96;
-    const offset = Math.max(0, Math.min(top, total - 300));
-    ctx.renderHistoryRows(panel, offset);
-    panel.scrollTop = offset;
+    for(const panel of ctx.boardView.querySelectorAll('[data-history-scroll]')) {
+      const source=ctx.historySources.get(panel.dataset.historyScroll);
+      if(!source)continue;
+      const total=source.entries.length*source.rowHeight;
+      const offset=Math.max(0,Math.min(offsets.get(panel.dataset.historyScroll)??0,total-300));
+      ctx.renderHistoryRows(panel,offset);
+      panel.scrollTop=offset;
+    }
   }
   function checkTimedReminders(now) {
     const second = Math.floor(now / 1000);

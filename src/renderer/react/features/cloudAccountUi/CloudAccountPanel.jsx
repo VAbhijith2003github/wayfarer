@@ -58,8 +58,7 @@ export function CloudAccountPanel() {
       </div>
       {signedIn ? (
         <>
-          <CloudConnectedAccount />
-          {feedback}
+          <CloudConnectedAccount feedback={feedback} />
         </>
       ) : (
         <div className="cloud-account-layout">

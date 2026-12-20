@@ -112,12 +112,16 @@ export function createCommands(ctx) {
         form.elements.title.value,
         form.elements.description.value,
       );
-      if (mention !== previous) time.value = mention;
+      if (mention !== previous) {
+        const [hour, minute] = mention.split(":").map(Number);
+        time.value = mention && ctx.timeFormat12() ? `${hour % 12 || 12}:${String(minute).padStart(2, "0")}` : mention;
+        if (mention && form.elements.scheduledTimePeriod) form.elements.scheduledTimePeriod.value = hour >= 12 ? "PM" : "AM";
+      }
       time.dataset.mention = mention;
     }
     const at = ctx.taskReminderTime({
       plannedDate: form.elements.plannedDate.value || ctx.dateKey(Date.now()),
-      reminderTime: time.value,
+      reminderTime: ctx.readAppTime(time.value, form.elements.scheduledTimePeriod?.value),
     });
     const preview = form.querySelector("[data-task-time-preview]");
     const format = ctx.appTimeFormatter({
@@ -144,7 +148,7 @@ export function createCommands(ctx) {
     const mention = ctx.mentionedTaskTime(title, description);
     return mention !== (field.dataset.mention ?? "")
       ? mention
-      : (data.get("scheduledTime") ?? "");
+      : ctx.readAppTime(data.get("scheduledTime"), data.get("scheduledTimePeriod"));
   }
   function showTaskDetails(quest, statusBadge) {
     const reminder = ctx.taskReminderStatus(quest);

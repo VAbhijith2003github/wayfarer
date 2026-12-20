@@ -5,7 +5,7 @@ const { initialState, dayInfo, commit, xpTotal, rankOf, start, pause, tick, comp
 const morning = +new Date(2026, 10, 6, 9);
 
 function add(state, target = 25) {
-  const quest = { id: String(state.quests.length), area: 'Mind', title: 'Train', target, focus: 0 };
+  const quest = { id: String(state.quests.length), title: 'Train', target, focus: 0 };
   state.quests.push(quest);
   return quest;
 }
@@ -58,7 +58,7 @@ test('daily cutoff settles once and can demote, then a fast quest can promote', 
   complete(state, quest, due + 2 * MINUTE);
   assert.equal(xpTotal(state), 120);
   assert.equal(rankOf(xpTotal(state)), 'Scout');
-  assert.equal(state.areas.find(area => area.id === 'Mind').xp, 25);
+  assert.equal(state.areas, undefined);
   tick(state, dayInfo(state, due + 2 * MINUTE).due);
   assert.equal(xpTotal(state), 130);
 });
@@ -85,7 +85,7 @@ test('deleting a legacy completion reverses only its award and keeps focus histo
   assert.equal(deleteCompletion(state, quest, morning + 2 * MINUTE), 25);
   assert.equal(deleteCompletion(state, quest, morning + 2 * MINUTE), null);
   assert.equal(xpTotal(state), 20);
-  assert.equal(state.areas.find(area => area.id === quest.area).xp, 20);
+  assert.equal(state.areas, undefined);
   assert.equal(state.sessions.length, 1);
   assert.equal(state.days[dayInfo(state, morning).key].quests.length, 0);
 });
@@ -105,7 +105,7 @@ test('reopening a completed quest reverses only its XP and can complete again on
   assert.equal(xpTotal(state), 20);
   complete(state, first, morning + MINUTE);
   assert.equal(xpTotal(state), 40);
-  assert.equal(state.areas.find(area => area.id === first.area).xp, 40);
+  assert.equal(state.areas, undefined);
 });
 
 

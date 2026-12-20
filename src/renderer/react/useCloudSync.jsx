@@ -10,10 +10,47 @@ export function useCloudSync(bridge) {
   const [connection, setConnection] = useState("idle");
   const [attempt, setAttempt] = useState(0);
   const [blocked, setBlocked] = useState(false);
+  const [reachable, setReachable] = useState(true);
   const consumed = useRef(new Map());
   const connectionValue = useRef(connection);
   connectionValue.current = connection;
   const active = Boolean(local.uid && local.enabled && !local.restoring);
+  useEffect(() => {
+    if (!active) return;
+    let current = true;
+    let checking = false;
+    const check = async () => {
+      if (navigator.onLine === false) { setReachable(false); return; }
+      if (!window.fetch) { setReachable(true); return; }
+      if (checking) return;
+      checking = true;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      try {
+        await window.fetch("https://firestore.googleapis.com/", {
+          mode: "no-cors", cache: "no-store", signal: controller.signal,
+        });
+        if (current && navigator.onLine !== false) setReachable(true);
+      } catch {
+        if (current) setReachable(false);
+      } finally {
+        clearTimeout(timeout);
+        checking = false;
+      }
+    };
+    check();
+    const interval = setInterval(check, 60000);
+    window.addEventListener("online", check);
+    window.addEventListener("offline", check);
+    window.addEventListener("focus", check);
+    return () => {
+      current = false;
+      clearInterval(interval);
+      window.removeEventListener("online", check);
+      window.removeEventListener("offline", check);
+      window.removeEventListener("focus", check);
+    };
+  }, [active]);
   useEffect(() => {
     const saved = () => setLocal(bridge.snapshot());
     const retry = () => {
@@ -199,7 +236,7 @@ export function useCloudSync(bridge) {
   return {
     local,
     remote,
-    connection,
+    connection: active && (!local.online || !reachable) ? "offline" : connection,
   };
 }
 export function CloudSyncController({ bridge }) {

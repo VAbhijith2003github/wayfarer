@@ -44,13 +44,19 @@ export function DashboardInsights(props) {
         {"\n      "}
         <div className={"row between"}>
           <h2>{"Focus pledge"}</h2>
+          {scope === "overview" && (
+            <span className="pledge-help">
+              <span tabIndex={0} aria-label="How focus pledge works" aria-describedby="pledge-help-text" onMouseDown={(event) => event.preventDefault()}>ⓘ</span>
+              <span id="pledge-help-text" role="tooltip">Each day counts up to its target. Breaks and rest days are excluded.</span>
+            </span>
+          )}
           {ctx.button(
             "focus-pledge",
             plan?.minutes ? "Edit pledge" : "Set pledge",
           )}
         </div>
         {"\n      "}
-        <p className={"muted small"}>{target}</p>
+        <p className={"muted small pledge-target"}>{target}</p>
         {"\n      "}
         {range ? (
           <>
@@ -69,7 +75,7 @@ export function DashboardInsights(props) {
         {"\n      "}
         {ctx.insightGauge(pledge.fulfilled, pledge.pledged, "Fulfilled")}
         {"\n      "}
-        <p className={"muted small"}>
+        <p className={"muted small pledge-summary"}>
           {pledge.pledged
             ? ctx.durationLabel(pledge.fulfilled) +
               " of " +
@@ -78,11 +84,9 @@ export function DashboardInsights(props) {
             : "No focus time pledged for this period."}
         </p>
         {"\n      "}
-        <p className={"muted small"}>
-          {
-            "Each day counts up to its target. Breaks and rest days are excluded."
-          }
-        </p>
+        {scope !== "overview" && <p className={"muted small"}>
+          {"Each day counts up to its target. Breaks and rest days are excluded."}
+        </p>}
         {"\n    "}
       </article>
       {"\n"}

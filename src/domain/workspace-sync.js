@@ -50,14 +50,19 @@ function workspaceRecords(state) {
   for (const task of state.quests) {
     const value = workspaceClone(task);
     delete value.focus;
+    delete value.area;
     // Delivery state is device-specific; each device retains its own markers.
     delete value.reminderSentFor;
     const recorded = state.sessions.filter(s => s.mode === 'focus' && s.quest === task.id).reduce((n, s) => n + s.duration, 0);
     add('task', task.id, { value, focusBase: Math.max(0, task.focus - recorded),
       rewards: rewardsFor(e => e.questId === task.id || (!e.questId && task.completed && e.at === task.completed && e.label === task.title)) });
   }
-  for (const [kind, field] of [['project', 'projects'], ['recurrence', 'recurringQuests'], ['area', 'areas'], ['planner', 'plannerBlocks']]) {
-    for (const value of state[field] ?? []) add(kind, value.id, { value });
+  for (const [kind, field] of [['project', 'projects'], ['recurrence', 'recurringQuests'], ['planner', 'plannerBlocks']]) {
+    for (const item of state[field] ?? []) {
+      const value = workspaceClone(item);
+      if (kind === 'recurrence') delete value.area;
+      add(kind, value.id, { value });
+    }
   }
   for (const key of new Set([...Object.keys(state.journal), ...Object.keys(state.journalBlocks ?? {}), ...Object.keys(state.journalTitles ?? {})])) {
     add('journal', key, { text: state.journal[key] ?? '', title: state.journalTitles?.[key] ?? '', blocks: state.journalBlocks?.[key] ?? [] });
@@ -89,41 +94,92 @@ function captureWorkspaceSync(state, makeId) {
     const fingerprint = JSON.stringify(clean);
     const old = sync.acknowledged[id] && JSON.parse(sync.acknowledged[id]);
     if (record.kind === 'session' && (record.data?.value?.sharedSessionId || old?.data?.value?.sharedSessionId)) {
-      // Shared intervals (including sleep corrections) are written atomically
-      // by the timer service. Never send a provisional local interval back.
-      delete sync.pending[id]; sync.acknowledged[id] = fingerprint; continue;
+      // The timer owns duration; only an explicit project assignment may be patched separately.
+      const project = record.data?.value?.project ?? null;
+      if (old?.data?.value?.sharedSessionId && project && project !== (old.data.value.project ?? null)) {
+        if (sync.pending[id]?.data?.value?.project !== project) sync.pending[id] = { ...clean, operationId: makeId() };
+      } else {
+        delete sync.pending[id]; sync.acknowledged[id] = fingerprint;
+      }
+      continue;
     }
     if (!sync.pending[id] && sync.acknowledged[id] === fingerprint) continue;
     if (sync.pending[id] && JSON.stringify({ ...sync.pending[id], operationId: undefined }) === fingerprint) continue;
     sync.pending[id] = { ...clean, operationId: makeId() };
   }
 }
-function acceptWorkspaceSync(state, incoming) {
+function acceptWorkspaceSync(state, incoming, makeId) {
   const sync = state.cloudWorkspaceSync;
   if (!sync?.enabled) return 0;
   if (!incoming.every(validWorkspaceRecord)) throw Error('Cloud data failed validation. No downloaded changes were applied.');
   const records = workspaceRecords(state);
   let changed = 0;
+  const previousProjects = new Map(state.quests.map(task => [task.id, task.project ?? null]));
+  const newlyAssigned = new Map();
   for (const raw of incoming) {
     const record = { id: raw.id, kind: raw.kind, key: raw.key, data: raw.data };
+    if (record.kind === 'area') {
+      // Accept older cloud records only to retire them; Areas no longer exist locally.
+      const retired = { ...record, data: null };
+      sync.acknowledged[record.id] = JSON.stringify(retired);
+      if (!sync.pending[record.id]) sync.pending[record.id] = { ...retired, operationId: `retire-${Date.now()}-${Math.random().toString(36).slice(2)}` };
+      continue;
+    }
+    if (['task', 'recurrence'].includes(record.kind) && record.data?.value) {
+      record.data = workspaceClone(record.data);
+      delete record.data.value.area;
+    }
+    const local = records.get(record.id);
+    if (record.kind === 'session' && record.data?.value?.sharedSessionId && record.data.value.project == null && local?.data?.value?.project) {
+      if (typeof makeId !== 'function') throw Error('A focus project correction needs an operation ID.');
+      const corrected = workspaceClone(record);
+      corrected.data.value.project = local.data.value.project;
+      const pending = sync.pending[record.id];
+      sync.pending[record.id] = { ...corrected, operationId: pending?.data?.value?.project === corrected.data.value.project ? pending.operationId : makeId() };
+      sync.acknowledged[record.id] = JSON.stringify(record);
+      // Persist the queued correction even when the local interval already matches.
+      changed++;
+      records.set(record.id, corrected);
+      continue;
+    }
     // Never replace a task while this device is recording its focus interval.
     if (Object.hasOwn(sync.pending, record.id) || (record.kind === 'task' && state.timer?.quest === record.key)) continue;
+    if (record.kind === 'task' && record.data?.value?.project && previousProjects.get(record.key) === null) newlyAssigned.set(record.key, record.data.value.project);
     const fingerprint = JSON.stringify(record);
     if (record.data === null ? records.has(record.id) : JSON.stringify(records.get(record.id)) !== fingerprint) changed++;
     records.set(record.id, workspaceClone(record));
     sync.acknowledged[record.id] = fingerprint;
   }
+  for (const [id, record] of records) {
+    const value = record.kind === 'session' && record.data?.value;
+    const project = value && value.project == null && newlyAssigned.get(value.quest);
+    if (!project) continue;
+    if (typeof makeId !== 'function') throw Error('A focus project correction needs an operation ID.');
+    const corrected = workspaceClone(record);
+    corrected.data.value.project = project;
+    sync.acknowledged[id] ??= JSON.stringify(record);
+    sync.pending[id] = { ...corrected, operationId: makeId() };
+    records.set(id, corrected);
+    changed++;
+  }
+  if (state.timer?.mode === 'focus' && state.timer.project == null && newlyAssigned.has(state.timer.quest)) state.timer.project = newlyAssigned.get(state.timer.quest);
   const values = kind => [...records.values()].filter(r => r.kind === kind && r.data !== null);
   state.sessions = values('session').map(r => r.data.value).sort((a, b) => a.start - b.start);
   const oldTasks = new Map(state.quests.map(q => [q.id, q]));
   state.quests = values('task').map(r => {
     const task = r.data.value;
+    delete task.area;
     task.focus = r.data.focusBase + state.sessions.filter(s => s.mode === 'focus' && s.quest === task.id).reduce((n, s) => n + s.duration, 0);
     const old = oldTasks.get(task.id);
     if (old?.plannedDate === task.plannedDate && old?.reminderTime === task.reminderTime && old?.reminderSentFor) task.reminderSentFor = old.reminderSentFor;
     return task;
   });
-  for (const [kind, field] of [['project', 'projects'], ['recurrence', 'recurringQuests'], ['area', 'areas'], ['planner', 'plannerBlocks']]) state[field] = values(kind).map(r => r.data.value);
+  for (const [kind, field] of [['project', 'projects'], ['recurrence', 'recurringQuests'], ['planner', 'plannerBlocks']]) state[field] = values(kind).map(r => {
+    const value = r.data.value;
+    if (kind === 'recurrence') delete value.area;
+    return value;
+  });
+  delete state.areas;
   state.days = Object.fromEntries(values('day').map(r => [r.key, r.data.value]));
   // A deleted task must not leave a dangling commitment that can crash settlement.
   const ids = new Set(state.quests.map(q => q.id));

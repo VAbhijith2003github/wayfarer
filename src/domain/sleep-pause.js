@@ -28,4 +28,15 @@ function applySleepPause(state, event) {
   if (event.command && state.cloudWorkspaceSync) state.cloudWorkspaceSync.liveCommand = JSON.parse(JSON.stringify(event.command));
   return true;
 }
-if (typeof module !== 'undefined') module.exports = { makeSleepPause, applySleepPause };
+// A shared session cannot be resumed through Firestore while disconnected. Keep
+// its sleep pause queued, then continue the remaining time as a local session.
+// The shared session is closed after the pause reaches the server.
+function resumeSleepingSharedTimerLocally(state, now) {
+  const timer = state?.timer, sync = state?.cloudWorkspaceSync;
+  if (!timer?.shared || timer.started !== null || sync?.liveCommand?.action !== 'sleep') return false;
+  sync.liveCleanup = { timerId: timer.id };
+  state.timer = { quest: timer.quest, mode: timer.mode, project: timer.project ?? null,
+    created: now, started: now, duration: timer.remaining, remaining: timer.remaining };
+  return true;
+}
+if (typeof module !== 'undefined') module.exports = { makeSleepPause, applySleepPause, resumeSleepingSharedTimerLocally };

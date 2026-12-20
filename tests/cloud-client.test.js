@@ -50,6 +50,33 @@ test('authorized accounts keep records and shared timers in their own UID paths'
   await college.unwatch(); await personal.unwatch();
 });
 
+test('retiring a legacy Area physically removes its cloud document', async () => {
+  const { db, client } = await setup();
+  await client.watch();
+  const area = { id: workspaceKey('area', 'Mind'), kind: 'area', key: 'Mind', operationId: crypto.randomUUID(), data: { value: { id: 'Mind', name: 'Learning', xp: 25 } } };
+  const key = 'users/user/workspaceRecords/' + area.id;
+  await client.uploadWorkspace([area]);
+  await settle();
+  assert.equal(db.docs.has(key), true);
+  await client.uploadWorkspace([{ ...area, operationId: crypto.randomUUID(), data: null }]);
+  await settle();
+  assert.equal(db.docs.has(key), false);
+});
+
+test('shared focus project patch keeps the cloud timer duration', async () => {
+  const { db, client } = await setup();
+  const key = 'shared:timer:0', id = workspaceKey('session', key), path = 'users/user/workspaceRecords/' + id;
+  const original = { id, kind: 'session', key, data: { value: { quest: 'task', mode: 'focus', start: 100, duration: 5000, project: null, sharedSessionId: 'timer', segment: 0 } } };
+  db.docs.set(path, { payload: JSON.stringify(original), operationId: 'timer-write' });
+  await client.watch();
+  const edit = { ...original, operationId: crypto.randomUUID(), data: { value: { ...original.data.value, duration: 1000, project: 'project' } } };
+  const result = await client.uploadWorkspace([edit]);
+  const saved = JSON.parse(db.docs.get(path).payload);
+  assert.equal(saved.data.value.project, 'project');
+  assert.equal(saved.data.value.duration, 5000);
+  assert.equal(result.serverRecords[0].data.value.duration, 5000);
+});
+
 test('an in-flight upload cannot move into another account after authentication changes', async () => {
   const fixture = firebaseFixture().client({ uid: 'college' });
   let auth;

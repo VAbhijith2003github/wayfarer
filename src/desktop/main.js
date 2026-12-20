@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, screen, shell, dialog, Notification, Tray, Menu, nativeImage, powerMonitor } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, shell, dialog, Notification, Tray, Menu, nativeImage } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -7,10 +7,11 @@ const { initialState } = require('../domain/game');
 
 let mainWindow;
 let hostedSignIn = null;
-const appIcon = path.join(__dirname, 'assets/icons/wayfarer.ico');
+const appIcon = path.join(__dirname, 'assets/icons/wayfarer-diamond-tick.ico');
 const customProfile = app.commandLine.getSwitchValue('user-data-dir');
 const cloudTest = Boolean(customProfile) && app.commandLine.hasSwitch('wayfarer-cloud-test');
-const cloudEnabled = !customProfile || cloudTest;
+const onboardingPreview = Boolean(customProfile) && app.commandLine.hasSwitch('wayfarer-onboarding-preview');
+const cloudEnabled = !__WAYFARER_LOCAL_ONLY__ && (!customProfile || cloudTest);
 const cloudScheme = cloudTest ? 'wayfarer-test' : 'wayfarer';
 const cloudTestDevice = app.commandLine.getSwitchValue('wayfarer-cloud-device') === 'B' ? 'B' : 'A';
 const workspacePath = app.getPath('userData');
@@ -41,7 +42,16 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     const directory = path.join(app.getPath('userData'), 'Progress');
     const store = createStore(directory);
-    if (cloudEnabled) {
+    let registeredStartup;
+    function syncWindowsStartup(state) {
+      // Test profiles must never register their Electron executable at login.
+      if (process.platform !== 'win32' || customProfile || process.defaultApp) return;
+      const enabled = state?.settings?.startInTray === true;
+      if (registeredStartup === enabled) return;
+      app.setLoginItemSettings({ name: 'Wayfarer', openAtLogin: enabled, enabled, path: process.execPath, args: ['--startup'] });
+      registeredStartup = enabled;
+    }
+    if (!__WAYFARER_LOCAL_ONLY__ && cloudEnabled) {
       const cloudConfig = require('../config/firebase-config.json');
       const storage = require('./cloud/cloud-session-store').createCloudSessionStore(app.getPath('userData'), require('electron').safeStorage,
         'firebase-' + cloudConfig.projectId + '.bin');
@@ -88,8 +98,7 @@ if (!app.requestSingleInstanceLock()) {
       });
       app.once('before-quit', () => googleAbort?.abort());
     }
-    const powerPause = require('./power/power-pause').createPowerPause({ directory: app.getPath('userData'), store, powerMonitor,
-      send: event => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('power:sleep-pause', event); } });
+    const powerPause = require('./power/power-pause').createPowerPause({ directory: app.getPath('userData') });
     ipcMain.handle('power:pending', event => event.sender === mainWindow?.webContents ? powerPause.pending() : null);
     ipcMain.on('power:ack', (event, id) => { if (event.sender === mainWindow?.webContents) powerPause.acknowledge(id); });
     let backupPreview = null;
@@ -97,6 +106,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.on('progress:load', event => {
       try {
         const saved = store.load();
+        try { syncWindowsStartup(saved.state); } catch (error) { console.warn('Could not update Windows startup registration:', error.message); }
         if (saved.state) powerPause.protect(saved.state);
         event.returnValue = { ...saved, path: store.primary };
       } catch (error) {
@@ -107,6 +117,7 @@ if (!app.requestSingleInstanceLock()) {
       try {
         if (progressWritesBlocked || event.sender !== mainWindow?.webContents) throw Error('Save unavailable');
         store.save(powerPause.protect(state));
+        syncWindowsStartup(state);
         event.returnValue = true;
       } catch {
         event.returnValue = false;
@@ -171,6 +182,8 @@ if (!app.requestSingleInstanceLock()) {
     let keepInTray = true;
     let quitting = false;
     let toldAboutTray = false;
+    let releaseUpdater = null;
+    let releaseReady = false;
     const window = mainWindow = new BrowserWindow({
       width: 1300, height: 880, minWidth: 780, minHeight: 620,
       title: 'Wayfarer', backgroundColor: '#edf0f6', autoHideMenuBar: true, icon: appIcon,
@@ -181,6 +194,7 @@ if (!app.requestSingleInstanceLock()) {
         sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false
       }
     });
+    if (process.platform === "win32") window.setAppDetails({ appId: notificationAppId, appIconPath: appIcon, appIconIndex: 0 });
     window.removeMenu();
     const contents = window.webContents;
     let closing = false;
@@ -221,6 +235,7 @@ if (!app.requestSingleInstanceLock()) {
       const token = alarmToken;
       tray.setContextMenu(Menu.buildFromTemplate([
         { label: 'Open Wayfarer', click: () => revealWindow() },
+        ...(releaseReady ? [{ label: 'Update ready · installs when you quit', enabled: false }] : []),
         { label: 'Today’s Plan', click: () => revealWindow('notifications:open-overview') },
         { label: unread ? 'Notifications (' + unread + ' unread)' : 'Notifications', click: () => revealWindow('notifications:open-centre') },
         { type: 'separator' },
@@ -277,6 +292,27 @@ if (!app.requestSingleInstanceLock()) {
     window.once('ready-to-show', () => {
       if (!startHidden || !tray) window.show();
     });
+    if (app.isPackaged && process.platform === 'win32' && !customProfile) {
+      releaseUpdater = require('electron-updater').autoUpdater;
+      releaseUpdater.autoDownload = true;
+      releaseUpdater.autoInstallOnAppQuit = false;
+      releaseUpdater.on('update-downloaded', info => {
+        releaseReady = true;
+        updateTray();
+        try {
+          if (Notification.isSupported()) new Notification({
+            title: 'Wayfarer update ready',
+            body: `Version ${info.version} will install when you quit Wayfarer.`
+          }).show();
+        } catch (error) { console.warn('Could not show update notice:', error.message); }
+      });
+      releaseUpdater.on('error', error => console.warn('Wayfarer update failed:', error.message));
+      const checkForUpdate = () => {
+        if (!releaseReady) releaseUpdater.checkForUpdates().catch(error => console.warn('Could not check for Wayfarer updates:', error.message));
+      };
+      setTimeout(checkForUpdate, 30000).unref();
+      setInterval(checkForUpdate, 6 * 60 * 60 * 1000).unref();
+    }
     app.on('before-quit', () => { quitting = true; });
 
     const notifications = new Map();
@@ -476,7 +512,27 @@ if (!app.requestSingleInstanceLock()) {
       tray?.destroy();
       tray = null;
     };
+    let closeApproved = false, closeRequested = false;
+    ipcMain.on('unsaved:close-result', (event, allowed) => {
+      if (event.sender !== contents || !closeRequested) return;
+      closeRequested = false;
+      if (!allowed) { quitting = false; return; }
+      closeApproved = true;
+      if ((quitting || !keepInTray) && releaseReady && releaseUpdater) {
+        quitting = true;
+        releaseReady = false;
+        try { releaseUpdater.quitAndInstall(true, false); return; }
+        catch (error) { console.warn('Could not install Wayfarer update:', error.message); }
+      }
+      if (quitting) app.quit(); else window.close();
+    });
     window.on('close', event => {
+      if (!closeApproved && !closing) {
+        event.preventDefault();
+        if (!closeRequested) { closeRequested = true; window.show(); sendToWindow('unsaved:close-request'); }
+        return;
+      }
+      closeApproved = false;
       if (tray && keepInTray && !quitting && !closing) {
         event.preventDefault();
         window.hide();
@@ -493,7 +549,7 @@ if (!app.requestSingleInstanceLock()) {
       prepareToClose();
       mainWindow = null;
     });
-    window.loadFile(path.join(__dirname, 'renderer/index.html')).catch(error => {
+    window.loadFile(path.join(__dirname, 'renderer/index.html'), onboardingPreview ? { query: { 'onboarding-preview': '1' } } : {}).catch(error => {
       if (windowAvailable()) console.warn('Could not open Wayfarer:', error.message);
     });
   });

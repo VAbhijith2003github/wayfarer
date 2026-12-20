@@ -5,19 +5,40 @@ const BASE_XP = 20;
 const SPEED_XP = 5;
 const MISS_XP = 10;
 const CLEAR_XP = 10;
-const disciplines = ['Body', 'Mind', 'Craft', 'Spirit', 'Bonds', 'Home'];
-const prompts = {
-  Body: 'Write what slowed you down and one adjustment for your next session.',
-  Mind: 'Name one thing you learned and one question you still have.',
-  Craft: 'Split the remaining work into two steps and choose the first.',
-  Spirit: 'Write one sentence about what pulled your attention away.',
-  Bonds: 'Name one small way to follow through on this commitment.',
-  Home: 'Pick one part of the chore you can finish in five minutes.'
-};
 const ranks = ['Initiate', 'Scout', 'Vanguard', 'Guardian', 'Legend'];
 
-// Keep legacy fields for lossless backups; the application enables productivity mode on load.
+// Older saves may contain the retired Areas feature. XP lives in the ledger.
+function migrateAreas(state) {
+  const retirementId = () => `retire-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  delete state.areas;
+  for (const task of state.quests ?? []) delete task.area;
+  for (const rule of state.recurringQuests ?? []) delete rule.area;
+  const sync = state.cloudWorkspaceSync;
+  if (sync) {
+    for (const [id, fingerprint] of Object.entries(sync.acknowledged ?? {})) {
+      const record = JSON.parse(fingerprint);
+      if (record.kind === 'area') {
+        const retired = { id: record.id, kind: 'area', key: record.key, data: null };
+        sync.acknowledged[id] = JSON.stringify(retired);
+        if (!(sync.pending ??= {})[id]) sync.pending[id] = { ...retired, operationId: retirementId() };
+      } else if (['task', 'recurrence'].includes(record.kind) && record.data?.value && 'area' in record.data.value) {
+        delete record.data.value.area;
+        sync.acknowledged[id] = JSON.stringify(record);
+      }
+    }
+    for (const [id, record] of Object.entries(sync.pending ?? {})) {
+      if (record.kind === 'area' && record.data !== null) {
+        sync.pending[id] = { ...record, data: null, operationId: retirementId() };
+      } else if (record.kind === 'area' && !/^[A-Za-z0-9_-]{1,180}$/.test(record.operationId)) {
+        record.operationId = retirementId();
+      } else if (['task', 'recurrence'].includes(record.kind) && record.data?.value) delete record.data.value.area;
+    }
+  }
+  return state;
+}
+
 function enableProductivity(state) {
+  migrateAreas(state);
   state.settings.productivityMode = true;
   migrateHabitIdentities(state);
   if (state.focusProjectBackfillVersion !== 1) {
@@ -82,7 +103,6 @@ function assignTaskProject(state, task, project) {
 
 function initialState() {
   return {
-    areas: disciplines.map(id => ({ id, name: ({Body:'Health',Mind:'Learning',Craft:'Work',Spirit:'Wellbeing',Bonds:'Relationships',Home:'Personal'})[id], xp: 0 })),
     projects: [], quests: [], days: {}, journal: {}, sessions: [], ledger: [], habitMonths: {},
     settings: { focus: 25, rest: 5, cutoff: '00:00', theme: 'porcelain', font: 'montserrat' }, timer: null
   };
@@ -310,8 +330,6 @@ function complete(state, quest, now) {
   quest.completed = now;
   const award = BASE_XP + (quest.focus > 0 && quest.focus < quest.target * MINUTE ? SPEED_XP : 0);
   state.ledger.push({ at: now, amount: award, label: quest.title, questId: quest.id });
-  const area = state.areas.find(item => item.id === quest.area);
-  if (area) area.xp += award;
 }
 
 function completionAwardIndex(state, quest) {
@@ -325,8 +343,6 @@ function undoCompletion(state, quest) {
   const index = completionAwardIndex(state, quest);
   if (index < 0) return null;
   const [{ amount }] = state.ledger.splice(index, 1);
-  const area = state.areas.find(item => item.id === quest.area);
-  if (area) area.xp = Math.max(0, area.xp - amount);
   quest.completed = null;
   quest.inProgress = false;
   return amount;
@@ -341,7 +357,7 @@ function deleteCompletion(state, quest, now) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { BASE_XP, SPEED_XP, MISS_XP, CLEAR_XP, disciplines, prompts, ranks, migrateHabitIdentities, assignTaskProject, settle, habitXPDate, elapsed, activeFocus, checkPenance, completionAwardIndex, productivityTiers, tierOf, enableProductivity, initialState, dateKey, dayDue, dayInfo, commit, xpTotal, rankOf, start, pause, tick, complete, isFocusLocked, undoCompletion, deleteCompletion, MINUTE, HABIT_REWARD_XP, HABIT_MISS_XP, habitXPStart, settleHabits, setHabitCheck, removeHabitTodayXP };
+  module.exports = { BASE_XP, SPEED_XP, MISS_XP, CLEAR_XP, ranks, migrateAreas, migrateHabitIdentities, assignTaskProject, settle, habitXPDate, elapsed, activeFocus, checkPenance, completionAwardIndex, productivityTiers, tierOf, enableProductivity, initialState, dateKey, dayDue, dayInfo, commit, xpTotal, rankOf, start, pause, tick, complete, isFocusLocked, undoCompletion, deleteCompletion, MINUTE, HABIT_REWARD_XP, HABIT_MISS_XP, habitXPStart, settleHabits, setHabitCheck, removeHabitTodayXP };
 }
 
 

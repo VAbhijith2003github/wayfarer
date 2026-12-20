@@ -16,8 +16,8 @@ const rewards=(()=>{
  const tiers=[{id:'traveler',name:'Traveler',rank:0,color:'#8c9d94'},{id:'scout',name:'Scout',rank:1,color:'#7f9c83'},
   {id:'vanguard',name:'Vanguard',rank:2,color:'#788faa'},{id:'guardian',name:'Guardian',rank:3,color:'#b28477'},{id:'legend',name:'Legend',rank:4,color:'#c3aa73'}];
  const titleCatalog=[{id:'traveler',name:'Traveler',description:'Your journey begins here.'},
-  {id:'scholar',name:'Quiet Scholar',description:'5 Mind quests or 7 reading check-ins.',test:s=>s.mind>=5||s.reading>=7},
-  {id:'artisan',name:'Steady Hand',description:'5 Craft quests completed.',test:s=>s.craft>=5},
+  {id:'scholar',name:'Quiet Scholar',description:'7 reading check-ins.',test:s=>s.reading>=7},
+  {id:'artisan',name:'Steady Hand',description:'5 tasks completed.',test:s=>s.quests>=5},
   {id:'ritual',name:'Keeper of Rituals',description:'20 habit check-ins.',test:s=>s.habits>=20},
   {id:'wayfarer',name:'Wayfarer',description:'10 quests completed.',test:s=>s.quests>=10},
   {id:'stillness',name:'Stillwater',description:'120 minutes of logged focus.',test:s=>s.focus>=120}];
@@ -39,7 +39,7 @@ const rewards=(()=>{
   }
   const start=from?+new Date(from+'T00:00:00'):-Infinity;const finish=new Date(through+'T00:00:00');finish.setDate(finish.getDate()+1);
   const focus=data.sessions.reduce((n,s)=>s.mode==='focus'?n+Math.max(0,Math.min(s.start+s.duration,+finish)-Math.max(s.start,start)):n,0)/60000;
-  return {quests:quests.length,mind:quests.filter(q=>q.area==='Mind').length,craft:quests.filter(q=>q.area==='Craft').length,habits,reading,focus};
+  return {quests:quests.length,habits,reading,focus};
  }
  function wallet(data){
   const r=data.rewards;const creditIds=new Set();let credits=0;let refunds=0;
@@ -106,7 +106,7 @@ const rewards=(()=>{
   r.campLayout.positions[id]=next;return true;
  }
  function titleProgress(data,id,now=Date.now()){
-  const s=stats(data,'',key(now),now);const values={traveler:{value:1,target:1,label:'Journey started'},scholar:s.mind/5>=s.reading/7?{value:s.mind,target:5,label:'Mind quests'}:{value:s.reading,target:7,label:'Reading check-ins'},artisan:{value:s.craft,target:5,label:'Craft quests'},ritual:{value:s.habits,target:20,label:'Habit check-ins'},wayfarer:{value:s.quests,target:10,label:'Quests completed'},stillness:{value:Math.floor(s.focus),target:120,label:'Focus minutes'}};
+  const s=stats(data,'',key(now),now);const values={traveler:{value:1,target:1,label:'Journey started'},scholar:{value:s.reading,target:7,label:'Reading check-ins'},artisan:{value:s.quests,target:5,label:'Tasks completed'},ritual:{value:s.habits,target:20,label:'Habit check-ins'},wayfarer:{value:s.quests,target:10,label:'Quests completed'},stillness:{value:Math.floor(s.focus),target:120,label:'Focus minutes'}};
   return values[id]??values.traveler;
  }
  function valid(r){

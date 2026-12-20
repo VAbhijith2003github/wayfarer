@@ -73,7 +73,7 @@ export function installTaskBoard(ctx) {
       get:
         () =>
         (...args) => (
-          <Views.QuestViewControls selected={args[0]} count={args[1]} />
+          <Views.QuestViewControls selected={args[0]} count={args[1]} helpText={args[2]} />
         ),
     },
     questBoard: {
@@ -232,13 +232,19 @@ export function installTaskBoard(ctx) {
       return;
     }
     if (event.target.closest("[data-qv-clear]")) {
+      const search = ctx.boardView.querySelector("#quest-search");
+      if (search) search.value = "";
       ctx.questFilters = {
         search: "",
         status: "",
         project: "",
       };
       ctx.render();
-      document.querySelector("#quest-search").focus();
+      const resetSearch = ctx.boardView.querySelector("#quest-search");
+      if (resetSearch) {
+        resetSearch.value = "";
+        resetSearch.focus();
+      }
       return;
     }
     const add = event.target.closest("[data-qv-add]");
