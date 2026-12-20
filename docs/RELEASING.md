@@ -1,6 +1,6 @@
 # Wayfarer desktop releases
 
-The isolated test app and the installed app use the same desktop source. Test new changes with a separate `--user-data-dir` profile before merging a release into `main`. A production installer contains the cloud-capable app and updater, but no workspace save. Local saves continue to work offline; cloud access remains restricted to approved accounts.
+The isolated test app and the installed app use the same desktop source. Test new changes with a separate `--user-data-dir` profile before merging a release into `main`. The default test build and production installer are local-only. The installer contains an updater but no cloud UI, Firebase configuration, or workspace save. Existing local saves keep their format. Cloud data and encrypted credentials are left untouched on existing devices, but this build does not connect to them. A private cloud preview can still be built explicitly with `npm run build:cloud-preview` for later development.
 
 ## Build and check
 
@@ -10,7 +10,7 @@ On Windows with Node 24 or newer:
     npm test
     npm run dist:win
 
-The release folder contains `Wayfarer-Setup-<version>-x64.exe`, its `.blockmap`, `latest.yml`, `SHA256SUMS.txt`, and `release.json`. `release-app/` is generated from the same source as the test app. It does not include personal data. The installer is unsigned unless code-signing credentials are configured.
+The release folder contains `Wayfarer-Setup-<version>-x64.exe`, its `.blockmap`, `latest.yml`, `SHA256SUMS.txt`, and `release.json`. `release-app/` is generated from the same local-only build as the test app. It does not include personal data. The installer is unsigned unless code-signing credentials are configured.
 
 ## Promote a tested build
 

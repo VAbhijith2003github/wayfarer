@@ -3,10 +3,12 @@ const path = require('node:path');
 const { buildSync } = require('esbuild');
 
 const root = path.resolve(__dirname, '..');
-const localOnly = process.argv.includes('--local-only');
 const packaged = process.argv.includes('--package');
-if (localOnly && packaged) throw Error('Choose one desktop build mode.');
-const outputName = localOnly ? 'release-local' : packaged ? 'release-app' : 'dist';
+const legacyLocal = process.argv.includes('--local-only');
+const cloudPreview = process.argv.includes('--cloud-preview');
+if (cloudPreview && (legacyLocal || packaged)) throw Error('Cloud preview cannot be packaged as a release.');
+const localOnly = !cloudPreview;
+const outputName = packaged ? 'release-app' : legacyLocal ? 'release-local' : 'dist';
 const output = path.resolve(root, outputName);
 // Only generated output is cleared. Profiles and saves live outside this tree.
 if (output !== path.join(root, outputName) || !output.startsWith(root + path.sep)) throw Error('Unexpected build directory.');
@@ -41,4 +43,4 @@ if (localOnly || packaged) {
   fs.writeFileSync(path.join(output, 'package.json'), JSON.stringify({ name: 'wayfarer', productName: 'Wayfarer', version, description, author, main: 'main.js', dependencies }, null, 2));
   fs.copyFileSync(path.join(root, 'package-lock.json'), path.join(output, 'package-lock.json'));
 }
-console.log(`Built desktop app in ${outputName}/ (${localOnly ? 'local only' : packaged ? 'release with cloud' : 'development with cloud'}).`);
+console.log(`Built desktop app in ${outputName}/ (${cloudPreview ? 'private cloud preview' : 'local only'}).`);

@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { JSDOM, VirtualConsole } = require('jsdom');
@@ -242,7 +243,7 @@ test('React preserves every workspace route, desktop shell, and safe dialog defa
   assert.deepEqual(app.errors.map(error => error.message), []);
 });
 
-test('sidebar account shows identity and live connection changes on every route', async t => {
+test('sidebar account shows identity and live connection changes on every route', { skip: !fs.existsSync(path.join(__dirname, '../dist/renderer/generated/cloud.js')) }, async t => {
   const seed = initialState();
   seed.cloudWorkspaceSync = { uid: 'sidebar-user', enabled: true, acknowledged: Object.fromEntries([...workspaceRecords(seed)].map(([key, record]) => [key, JSON.stringify(record)])), pending: {} };
   let change;
@@ -280,6 +281,12 @@ test('sidebar account shows identity and live connection changes on every route'
   await new Promise(resolve => setTimeout(resolve, 30));
   assert.equal(document.querySelector('#view').dataset.page, 'settings');
   assert.deepEqual(app.errors.map(error => error.message), []);
+});
+
+test('local-only build hides cloud account access', { skip: fs.existsSync(path.join(__dirname, '../dist/renderer/generated/cloud.js')) }, async t => {
+  const app = await openWorkspace(); t.after(() => app.dom.window.close());
+  assert.equal(app.document.querySelector('.sidebar-account'), null);
+  assert.equal(app.document.querySelector('[data-page="cloud-account"]'), null);
 });
 
 test('production sign-in stays local until first-sync confirmation is accepted', async t => {

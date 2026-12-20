@@ -9,9 +9,9 @@ const filename = `Wayfarer-Setup-${version}-x64.exe`;
 const installer = path.join(root, 'release', filename);
 const sha256 = createHash('sha256').update(fs.readFileSync(installer)).digest('hex');
 const metadata = {
-  version, channel: 'Desktop',
+  version, channel: 'Desktop local-only',
   url: `https://github.com/VAbhijith2003github/wayfarer/releases/download/v${version}/${filename}`,
-  note: 'Works offline with local saves. Approved accounts can also enable cloud sync. This installer is unsigned; Windows may show an unknown-publisher warning.',
+  note: 'Works offline with local saves. Cloud sync is unavailable in this release. This installer is unsigned; Windows may show an unknown-publisher warning.',
   filename, sha256, size: fs.statSync(installer).size
 };
 fs.writeFileSync(path.join(root, 'release', 'release.json'), JSON.stringify(metadata, null, 2) + '\n');
