@@ -52,7 +52,7 @@ Run `npm test`, `npm audit --audit-level=moderate`, `npm run dist:win`, `node sc
 - [x] Perform actual installation, updater-driven NSIS upgrade and uninstall on fresh hosted Windows VMs, with synthetic data and an exported pre-upgrade backup.
 - [x] Verify saved data after the actual 2.1.8-to-2.1.9 upgrade and after uninstall.
 - [x] Verify the public GitHub update provider and availability of its currently published installer.
-- [ ] Run consumer Windows 10/11 acceptance checks for taskbar/tray appearance, notifications, physical sleep/wake and standard-user permissions. The automated VMs are Windows Server runners; they do not establish these consumer-device results.
+- [ ] Run consumer Windows 10/11 acceptance checks without developer tools, including taskbar/tray appearance, notifications, physical sleep/wake and standard-user permissions. The automated VMs are Windows Server developer images; they do not establish these consumer-device results.
 - [ ] After publishing the reviewed candidate, repeat the two-version check through the public GitHub feed. The complete installation path passed against a loopback candidate feed; public delivery of 2.1.9 cannot be checked before it is published.
 - [ ] Publish only after review. Tag the tested `desktop-releases` commit as `v2.1.9`; do not alter published 2.1.8 assets.
 - [ ] Once the installer is public, run the website's `npm run release:set -- <desktop release/release.json>`, test and deploy the website. Do not bypass the public-download availability guard.
