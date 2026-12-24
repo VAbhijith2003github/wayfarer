@@ -34,17 +34,28 @@ Status: candidate for an **unsigned, local-only Windows x64 beta**. Do not descr
 | Updater download | Real updater logic against a loopback feed rejects a 503 and corrupt bytes, then downloads and verifies the same candidate successfully. It never executes the installer. |
 | Update quit protection | Automated desktop-shell test verifies installation waits for approved quit. |
 | Website publication guard | Unpublished 2.1.9 download is rejected; current website metadata is preserved. |
+| Fresh hosted Windows installation | Passed on Windows Server 2022 (build 20348) and Windows Server 2025 (build 26100) GitHub-hosted VMs. The previous published installer creates its executable and Start menu shortcut. |
+| Real updater-driven upgrade | The installed 2.1.8 app downloads the candidate from a loopback feed, verifies its checksum, keeps the old executable until approved quit, quits, and launches the real NSIS upgrade. Both VMs installed 2.1.9 successfully. |
+| Data across actual install/uninstall | Synthetic task, journal, theme and recovery copies survived the upgrade. Uninstall removed the app and shortcut while retaining the saved workspace on both VMs. |
+| Public GitHub provider | The real updater resolves published 2.1.8; its public installer URL returns HTTP 200 with the expected size. Candidate 2.1.9 is still unpublished. |
+| Signing availability | No local certificate or CI signing credential was available; both hosted builds report `NotSigned`. |
+
+Hosted validation: https://github.com/VAbhijith2003github/wayfarer/actions/runs/51515981283
+
+Both installer jobs passed for application/test commit `dc6ab3a0215e061ce75e623764ea0423e25fcb7b`. The Windows 2022 CI-validated candidate's installer SHA256 is `e50897027aed017126d8eb753c75bb9498980f05edb3e1069a6b09c5eba8a6ab`; keep its matching blockmap, `latest.yml`, `release.json` and checksum file together. This candidate is available in the run's `distribution-validation-windows-2022` artifact. The earlier locally built installer has a different hash and is a separate build.
 
 Run `npm test`, `npm audit --audit-level=moderate`, `npm run dist:win`, `node scripts/smoke-packaged.cjs <payload-executable>`, and `node scripts/check-updater-download.cjs` to reproduce these checks. Raw local evidence is recorded under `.validation/` and the audit chat's workspace `tmp/` directory. Packaged UI smoke tests use reduced-motion mode because unattended Windows compositor animations may not advance.
 
 ## Remaining release gates
 
 - [ ] Provision a trusted Windows code-signing certificate for a signed release. No local signing certificate was available in this audit. Do not substitute a self-signed certificate for publisher trust. An explicitly disclosed unsigned beta is a separate distribution choice.
-- [ ] Run the exact installer and uninstaller on a clean Windows 10/11 machine or VM without development tools. Verify shortcuts, taskbar/tray appearance, Windows notifications, physical sleep/wake, permissions, and app-data retention. Payload extraction is not an installer-wizard/uninstall test.
-- [ ] On a disposable machine, upgrade 2.1.8 to this candidate with a backup and verify saved data. Automated save/persistence checks do not replace the actual NSIS upgrade path.
-- [ ] After publishing a reviewed draft, check a real two-version update through the public GitHub feed, including install-on-approved-quit. Loopback download checks do not prove live hosting or installer execution.
+- [x] Perform actual installation, updater-driven NSIS upgrade and uninstall on fresh hosted Windows VMs, with synthetic data and an exported pre-upgrade backup.
+- [x] Verify saved data after the actual 2.1.8-to-2.1.9 upgrade and after uninstall.
+- [x] Verify the public GitHub update provider and availability of its currently published installer.
+- [ ] Run consumer Windows 10/11 acceptance checks for taskbar/tray appearance, notifications, physical sleep/wake and standard-user permissions. The automated VMs are Windows Server runners; they do not establish these consumer-device results.
+- [ ] After publishing the reviewed candidate, repeat the two-version check through the public GitHub feed. The complete installation path passed against a loopback candidate feed; public delivery of 2.1.9 cannot be checked before it is published.
 - [ ] Publish only after review. Tag the tested `desktop-releases` commit as `v2.1.9`; do not alter published 2.1.8 assets.
 - [ ] Once the installer is public, run the website's `npm run release:set -- <desktop release/release.json>`, test and deploy the website. Do not bypass the public-download availability guard.
 - [ ] Collect a short beta test from another machine before broad distribution.
 
-The audit does not purchase/configure signing credentials, publish a release, deploy the website, or claim independent verification of third-party asset provenance. The packaged attribution follows the existing bundled credits and font licenses.
+The audit does not purchase/configure signing credentials, publish a release, deploy the website, or claim independent verification of third-party asset provenance. The packaged attribution follows the existing bundled credits and font licenses. Physical sleep/wake, consumer desktop appearance and SmartScreen prompts remain unverified.

@@ -18,6 +18,8 @@ The packaged smoke check uses an isolated synthetic profile and reduced-motion r
 
 The updater check serves this candidate over loopback, rejects unavailable and corrupt downloads, then verifies a successful retry against the release checksum. It never executes the installer. A live published GitHub update and installation still need a two-version check on a disposable machine.
 
+For hosted installer validation, push a reviewed candidate on a `distribution-check-*` branch. The validation-only workflow builds on fresh Windows 2022/2025 runners, installs published 2.1.8, seeds synthetic data, exercises the old app's real update/install-on-approved-quit path against a local candidate feed, runs the installed app smoke checks, and uninstalls while checking retained data. It never publishes a release. `validate-windows-install.ps1` and `check-installed-update.cjs` refuse to execute installers outside the disposable GitHub runner environment. Hosted Windows Server checks do not replace consumer Windows 10/11 notification, sleep/wake or visual acceptance checks.
+
 Production and build dependencies must pass `npm audit --audit-level=moderate`. CI accepts optional `WINDOWS_CSC_LINK` and `WINDOWS_CSC_KEY_PASSWORD` signing secrets. The release metadata checks the actual installer signature and discloses an unsigned beta. Without a signing certificate, treat the output as an unsigned beta rather than a signed public release. Never replace an already published version's assets.
 
 ## Promote a tested build

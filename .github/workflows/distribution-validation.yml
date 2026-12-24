@@ -41,6 +41,7 @@ jobs:
         with:
           name: distribution-validation-${{ matrix.os }}
           retention-days: 14
+          include-hidden-files: true
           path: |
             release/Wayfarer-Setup-*-x64.exe
             release/Wayfarer-Setup-*-x64.exe.blockmap
