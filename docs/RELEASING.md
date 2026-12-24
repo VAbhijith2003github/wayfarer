@@ -9,8 +9,16 @@ On Windows with Node 24 or newer:
     npm ci
     npm test
     npm run dist:win
+    node scripts/smoke-packaged.cjs
+    node scripts/check-updater-download.cjs
 
 The release folder contains `Wayfarer-Setup-<version>-x64.exe`, its `.blockmap`, `latest.yml`, `SHA256SUMS.txt`, and `release.json`. `release-app/` is generated from the same local-only build as the test app. It does not include personal data. The installer is unsigned unless code-signing credentials are configured.
+
+The packaged smoke check uses an isolated synthetic profile and reduced-motion rendering. It checks all routes, timer persistence, backup/restore, and restart without opening personal saves. For final artifact validation, extract the installer's `app-64.7z` payload and pass its `Wayfarer.exe` path as the smoke check's first argument. This validates the payload; it does not replace installation/uninstallation on a clean Windows machine.
+
+The updater check serves this candidate over loopback, rejects unavailable and corrupt downloads, then verifies a successful retry against the release checksum. It never executes the installer. A live published GitHub update and installation still need a two-version check on a disposable machine.
+
+Production and build dependencies must pass `npm audit --audit-level=moderate`. CI accepts optional `WINDOWS_CSC_LINK` and `WINDOWS_CSC_KEY_PASSWORD` signing secrets. The release metadata checks the actual installer signature and discloses an unsigned beta. Without a signing certificate, treat the output as an unsigned beta rather than a signed public release. Never replace an already published version's assets.
 
 ## Promote a tested build
 

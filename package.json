@@ -1,7 +1,7 @@
 {
   "name": "wayfarer",
   "productName": "Wayfarer",
-  "version": "2.1.8",
+  "version": "2.1.9",
   "private": true,
   "main": "dist/main.js",
   "scripts": {
@@ -17,7 +17,7 @@
     "dist:win": "npm run build:release && npm run check:release && electron-builder --config electron-builder.cjs --win --x64 --publish never && node scripts/release-metadata.cjs"
   },
   "devDependencies": {
-    "electron": "45.5.0",
+    "electron": "45.8.2",
     "electron-builder": "26.18.0",
     "esbuild": "0.28.2",
     "firebase": "13.4.0",
@@ -26,7 +26,10 @@
     "react-dom": "19.3.1"
   },
   "overrides": {
-    "@grpc/grpc-js": "1.14.7"
+    "@grpc/grpc-js": "1.14.7",
+    "semver@>=7.0.0 <7.8.6": "7.8.6",
+    "minimatch@>=7.0.0 <11.0.8": "11.0.22",
+    "tar@<8.0.2": "8.2.0"
   },
   "description": "A local-first desktop workspace for tasks, focus, journals and habits",
   "author": "Abhijith",

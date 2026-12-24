@@ -64,7 +64,7 @@ async function openDesktop(t, { customProfile = true, packaged = false, updater 
     powerMonitor: new EventEmitter(), shell: { writeShortcutLink: () => true }, dialog: {} };
   const entry = path.resolve(__dirname, '../src/desktop/main.js'), requireFromMain = createRequire(entry);
   const context = { __WAYFARER_LOCAL_ONLY__: false, require: name => name === 'electron' ? electron : name === 'electron-updater' ? { autoUpdater: updater } : requireFromMain(name), __dirname: path.dirname(entry),
-    process: { platform: 'win32', argv: [], execPath: 'X:/Disposable/Wayfarer.exe' }, console, AbortController,
+    process: { platform: 'win32', argv: [], execPath: 'X:/Disposable/Wayfarer.exe', resourcesPath: 'X:/Disposable/resources' }, console, AbortController,
     setInterval: (...args) => { const timer = setInterval(...args); intervals.push(timer); return timer; },
     clearInterval, setTimeout, clearTimeout };
   t.after(() => { app.emit('before-quit'); windows.forEach(window => window.destroy()); intervals.forEach(clearInterval); fs.rmSync(directory, { recursive: true, force: true }); });
@@ -197,11 +197,22 @@ test('desktop shutdown cleans up pop-outs, alarm popup, notifications and tray',
   assert.ok(desktop.notifications.every(notification => notification.closed));
 });
 
+test('secondary windows cannot read workspace data or open its save folder', async t => {
+  const desktop = await openDesktop(t);
+  const request = { sender: {} };
+  desktop.ipcMain.emit('progress:load', request);
+  assert.equal(request.returnValue.state, undefined);
+  assert.match(request.returnValue.error, /main window/);
+  assert.match(await desktop.handlers.get('progress:folder')({ sender: {} }), /main window/);
+});
+
 test('packaged release waits for an approved quit before installing an update', async t => {
   const updater = new EventEmitter();
   updater.checkForUpdates = async () => {};
   updater.quitAndInstall = (...args) => { updater.installArgs = args; };
   const desktop = await openDesktop(t, { customProfile: false, packaged: true, updater });
+  assert.equal(desktop.main.appDetails.appIconPath, path.join('X:/Disposable/resources', 'wayfarer-diamond-tick.ico'));
+  assert.equal(desktop.main.appDetails.appIconPath.includes('.asar'), false);
   assert.equal(updater.autoDownload, true);
   assert.equal(updater.autoInstallOnAppQuit, false);
   updater.emit('update-downloaded', { version: '2.1.8' });

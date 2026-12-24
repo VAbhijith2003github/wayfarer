@@ -1,0 +1,30 @@
+WAYFARER — THIRD-PARTY NOTICES
+
+FOCUS AUDIO
+Rain: "PNW rain perfect loop 114" by deadrobotmusic, CC0 1.0.
+https://freesound.org/people/deadrobotmusic/sounds/549909/
+Forest: "Forest birds - ambient seamless loop" by Magnesus, CC0 1.0.
+https://freesound.org/people/Magnesus/sounds/723913/
+Seaside: "Calm ocean waves" by SamsterBirdies, CC0 1.0.
+https://freesound.org/people/SamsterBirdies/sounds/578524/
+Wind chimes: "Wind Chimes 02" by Adelantemos, CC0 1.0.
+https://freesound.org/people/Adelantemos/sounds/222893/
+CC0: https://creativecommons.org/publicdomain/zero/1.0/
+
+Meditation music: "New Direction" by Kevin MacLeod (incompetech.com).
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0).
+https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100677
+https://creativecommons.org/licenses/by/4.0/
+The bundled recording is unedited and loops during playback.
+
+FONTS
+Montserrat, Inter, Poppins, DM Sans, Manrope, Source Sans 3, Plus Jakarta Sans,
+Instrument Sans, and Atkinson Hyperlegible Next are bundled with their
+copyright notices and SIL Open Font License texts in the packaged app.
+Full license texts are also distributed under resources/Font Licenses
+in the installation folder.
+
+SOFTWARE
+Electron and Chromium notices are included as LICENSE.electron.txt and
+LICENSES.chromium.html in the installation folder. Production JavaScript
+dependency license files are retained inside the packaged application.

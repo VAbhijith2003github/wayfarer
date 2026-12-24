@@ -7,7 +7,10 @@ const { initialState } = require('../domain/game');
 
 let mainWindow;
 let hostedSignIn = null;
-const appIcon = path.join(__dirname, 'assets/icons/wayfarer-diamond-tick.ico');
+// Windows shortcuts and taskbar metadata need a real file outside the ASAR.
+const appIcon = app.isPackaged
+  ? path.join(process.resourcesPath, 'wayfarer-diamond-tick.ico')
+  : path.join(__dirname, 'assets/icons/wayfarer-diamond-tick.ico');
 const customProfile = app.commandLine.getSwitchValue('user-data-dir');
 const cloudTest = Boolean(customProfile) && app.commandLine.hasSwitch('wayfarer-cloud-test');
 const onboardingPreview = Boolean(customProfile) && app.commandLine.hasSwitch('wayfarer-onboarding-preview');
@@ -104,6 +107,10 @@ if (!app.requestSingleInstanceLock()) {
     let backupPreview = null;
     let progressWritesBlocked = false;
     ipcMain.on('progress:load', event => {
+      if (event.sender !== mainWindow?.webContents) {
+        event.returnValue = { error: 'Progress is only available from the main window.' };
+        return;
+      }
       try {
         const saved = store.load();
         try { syncWindowsStartup(saved.state); } catch (error) { console.warn('Could not update Windows startup registration:', error.message); }
@@ -137,7 +144,8 @@ if (!app.requestSingleInstanceLock()) {
           : { error: 'Could not clear the save. Check the Progress folder and try again.' };
       }
     });
-    ipcMain.handle('progress:folder', async () => {
+    ipcMain.handle('progress:folder', async event => {
+      if (event.sender !== mainWindow?.webContents) return 'The save folder is only available from the main window.';
       fs.mkdirSync(directory, { recursive: true });
       return shell.openPath(directory);
     });

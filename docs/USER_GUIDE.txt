@@ -1,6 +1,10 @@
-WAYFARER 2.0 — PERSONAL PRODUCTIVITY
+WAYFARER FOR WINDOWS — LOCAL WORKSPACE
 
-Extract the entire ZIP, then open Wayfarer.exe. Keep the files together.
+Run Wayfarer-Setup-<version>-x64.exe and follow the installer.
+Open Wayfarer from its Start menu or desktop shortcut.
+This local-only edition works offline and has no cloud sign-in or sync.
+An unsigned beta can show a Windows unknown-publisher warning; verify the
+download source and its published SHA256 checksum before deciding to install.
 
 Overview: today's focus time, completed tasks, habits, and planned work.
 Tasks: Kanban, Calendar, List, and Timeline; drag to organize, schedule,
@@ -36,7 +40,22 @@ Old game-related fields are retained only as inactive historical data for
 lossless backup compatibility. No new coins or shop purchases are generated.
 Use Settings > Clear all data only when you deliberately want a fresh start.
 
-Extract updates to a new folder and open the new Wayfarer.exe.
-Close the previous version first. Keep the extracted application files out
-of the Progress folder. Your save and backups are shared between versions;
-prefer the current version after migrating.
+Back up your workspace before installing an update.
+Use Settings to export a backup, preview a restore, or open the save folder.
+Copy exported backups to another drive for protection against device loss.
+Updates keep your existing save location; uninstalling preserves saved app data.
+Automatic updates install only after an approved Quit Wayfarer from the tray.
+Closing to the tray leaves the app running and does not install an update.
+The first updater-enabled version must be installed manually.
+If an update download fails, continue using the current version and retry later.
+Keep your previous installer and a backup for recovery. Do not open a newer
+save in an older version unless compatibility has been verified.
+
+BACKGROUND AND SUPPORT
+Alarms require Wayfarer to be running and Windows notifications enabled.
+Windows sleep, shutdown, and notification settings affect alert delivery.
+Downloads: https://github.com/VAbhijith2003github/wayfarer/releases
+Issues: https://github.com/VAbhijith2003github/wayfarer/issues
+Do not attach personal journal entries or unredacted saves to public issues.
+See THIRD_PARTY_NOTICES.txt, LICENSE.electron.txt, LICENSES.chromium.html,
+and resources/Font Licenses in the installation folder for bundled credits.

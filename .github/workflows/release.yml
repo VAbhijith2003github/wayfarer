@@ -29,10 +29,13 @@ jobs:
         run: |
           $version = (Get-Content package.json | ConvertFrom-Json).version
           if ($env:GITHUB_REF_NAME -ne "v$version") { throw 'Tag and app version differ' }
+      - run: npm audit --audit-level=moderate
       - run: npm test
       - run: npm run dist:win
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
           name: wayfarer-windows
@@ -48,4 +51,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:GITHUB_REF_NAME --verify-tag --draft --title "Wayfarer $env:GITHUB_REF_NAME" --notes 'Windows x64. Local workspace only; cloud sync is unavailable in this release. Unsigned installer: Windows may show an unknown-publisher warning. Back up your workspace before updating.' release/Wayfarer-Setup-*-x64.exe release/Wayfarer-Setup-*-x64.exe.blockmap release/latest.yml release/SHA256SUMS.txt release/release.json
+          $metadata = Get-Content release/release.json | ConvertFrom-Json
+          $notes = "Windows x64. $($metadata.note) Back up your workspace before updating."
+          gh release create $env:GITHUB_REF_NAME --verify-tag --draft --title "Wayfarer $env:GITHUB_REF_NAME" --notes $notes "release/$($metadata.filename)" "release/$($metadata.filename).blockmap" release/latest.yml release/SHA256SUMS.txt release/release.json
