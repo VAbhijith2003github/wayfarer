@@ -14,7 +14,7 @@
   <Identity
     Name="AVbuilds.WayfarerFlow"
     Publisher="CN=1098C4A9-FFD2-43BA-AFCD-F72FCC870B4B"
-    Version="2.1.9.0" />
+    Version="2.1.10.0" />
 
   <Properties>
     <DisplayName>Wayfarer Flow</DisplayName>
@@ -40,7 +40,7 @@
       <uap:VisualElements
         DisplayName="Wayfarer Flow"
         Description="A local-first desktop workspace for tasks, focus, journals and habits"
-        BackgroundColor="transparent"
+        BackgroundColor="#29394F"
         Square150x150Logo="Assets\MedTile.png"
         Square44x44Logo="Assets\AppList.png">
         <uap:DefaultTile Wide310x150Logo="Assets\WideTile.png" />

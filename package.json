@@ -1,7 +1,7 @@
 {
   "name": "wayfarer",
   "productName": "Wayfarer",
-  "version": "2.1.9",
+  "version": "2.1.10",
   "private": true,
   "main": "dist/main.js",
   "scripts": {
