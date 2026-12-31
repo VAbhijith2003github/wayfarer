@@ -9,7 +9,7 @@ const { EventEmitter } = require('node:events');
 
 // Exercise actual main-process handlers without a Windows desktop, real tray,
 // notifications, shortcuts or user profile. This is not live OS delivery proof.
-async function openDesktop(t, { customProfile = true, packaged = false, updater = null } = {}) {
+async function openDesktop(t, { customProfile = true, packaged = false, windowsStore = false, updater = null } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'wayfarer-shell-'));
   const windows = [], notifications = [], trays = [], handlers = new Map(), intervals = [];
   const ipcMain = new EventEmitter(); ipcMain.handle = (name, handler) => handlers.set(name, handler);
@@ -64,7 +64,7 @@ async function openDesktop(t, { customProfile = true, packaged = false, updater 
     powerMonitor: new EventEmitter(), shell: { writeShortcutLink: () => true }, dialog: {} };
   const entry = path.resolve(__dirname, '../src/desktop/main.js'), requireFromMain = createRequire(entry);
   const context = { __WAYFARER_LOCAL_ONLY__: false, require: name => name === 'electron' ? electron : name === 'electron-updater' ? { autoUpdater: updater } : requireFromMain(name), __dirname: path.dirname(entry),
-    process: { platform: 'win32', argv: [], execPath: 'X:/Disposable/Wayfarer.exe', resourcesPath: 'X:/Disposable/resources' }, console, AbortController,
+    process: { platform: 'win32', windowsStore, argv: [], execPath: 'X:/Disposable/Wayfarer.exe', resourcesPath: 'X:/Disposable/resources' }, console, AbortController,
     setInterval: (...args) => { const timer = setInterval(...args); intervals.push(timer); return timer; },
     clearInterval, setTimeout, clearTimeout };
   t.after(() => { app.emit('before-quit'); windows.forEach(window => window.destroy()); intervals.forEach(clearInterval); fs.rmSync(directory, { recursive: true, force: true }); });
@@ -104,6 +104,13 @@ test('installed build preserves the personal app identity across upgrades', asyn
   assert.ok(desktop.handlers.has('cloud-host'));
   assert.ok(desktop.main.options.webPreferences.additionalArguments.includes('--wayfarer-cloud'));
   assert.ok(!desktop.main.options.webPreferences.additionalArguments.includes('--wayfarer-cloud-test'));
+});
+
+test('Store package keeps its manifest taskbar identity and does not use the GitHub updater', async t => {
+  const desktop = await openDesktop(t, { customProfile: false, packaged: true, windowsStore: true });
+  assert.equal(desktop.app.appId, undefined);
+  assert.equal(desktop.main.appDetails, undefined);
+  assert.equal(desktop.app.protocol, 'wayfarer');
 });
 
 test('Windows startup follows the saved preference and test profiles never register', async t => {

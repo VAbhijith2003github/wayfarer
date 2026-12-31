@@ -8,6 +8,12 @@ function prepareRelease(root) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('A stable x.y.z release version is required.');
   const filename = `Wayfarer-Setup-${version}-x64.exe`;
   const directory = path.join(root, 'release');
+  const packagedIcon = path.join(directory, 'win-unpacked', 'resources', 'wayfarer-diamond-tick.ico');
+  const sourceIcon = path.join(root, 'src', 'assets', 'icons', 'wayfarer-diamond-tick.ico');
+  if (!fs.existsSync(packagedIcon) || createHash('sha256').update(fs.readFileSync(packagedIcon)).digest('hex') !==
+      createHash('sha256').update(fs.readFileSync(sourceIcon)).digest('hex')) {
+    throw Error('The packaged installer is missing its taskbar icon.');
+  }
   const installer = path.join(directory, filename);
   const bytes = fs.readFileSync(installer);
   const sha256 = createHash('sha256').update(bytes).digest('hex');

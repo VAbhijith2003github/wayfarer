@@ -11,5 +11,7 @@ dist/
 release/
 release-local/
 release-app/
+release-store/
+release-icon-check/
 work/
 .validation/

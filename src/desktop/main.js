@@ -12,6 +12,7 @@ const appIcon = app.isPackaged
   ? path.join(process.resourcesPath, 'wayfarer-diamond-tick.ico')
   : path.join(__dirname, 'assets/icons/wayfarer-diamond-tick.ico');
 const customProfile = app.commandLine.getSwitchValue('user-data-dir');
+const microsoftStore = process.platform === 'win32' && process.windowsStore === true;
 const cloudTest = Boolean(customProfile) && app.commandLine.hasSwitch('wayfarer-cloud-test');
 const onboardingPreview = Boolean(customProfile) && app.commandLine.hasSwitch('wayfarer-onboarding-preview');
 const cloudEnabled = !__WAYFARER_LOCAL_ONLY__ && (!customProfile || cloudTest);
@@ -24,8 +25,12 @@ const notificationAppId = customProfile ? 'Wayfarer.Desktop.Test' : 'Wayfarer.Pe
 const notificationActivator = process.platform === 'win32' && typeof app.setToastActivatorCLSID === 'function'
   ? (customProfile ? '{A8B7C949-AD10-4BA8-97DF-2C7B8B21B10C}' : '{F747D5D8-7DA2-45B2-A0F1-F4C705B7529A}') : null;
 if (process.platform === 'win32') {
-  app.setAppUserModelId(notificationAppId);
-  if (notificationActivator) app.setToastActivatorCLSID(notificationActivator);
+  // An MSIX already declares its taskbar identity and icon in the package manifest.
+  // Giving it the unpackaged app ID disconnects its window from that identity.
+  if (!microsoftStore) {
+    app.setAppUserModelId(notificationAppId);
+    if (notificationActivator) app.setToastActivatorCLSID(notificationActivator);
+  }
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -202,7 +207,7 @@ if (!app.requestSingleInstanceLock()) {
         sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false
       }
     });
-    if (process.platform === "win32") window.setAppDetails({ appId: notificationAppId, appIconPath: appIcon, appIconIndex: 0 });
+    if (process.platform === 'win32' && !microsoftStore) window.setAppDetails({ appId: notificationAppId, appIconPath: appIcon, appIconIndex: 0 });
     window.removeMenu();
     const contents = window.webContents;
     let closing = false;
@@ -300,7 +305,7 @@ if (!app.requestSingleInstanceLock()) {
     window.once('ready-to-show', () => {
       if (!startHidden || !tray) window.show();
     });
-    if (app.isPackaged && process.platform === 'win32' && !customProfile) {
+    if (app.isPackaged && process.platform === 'win32' && !microsoftStore && !customProfile) {
       releaseUpdater = require('electron-updater').autoUpdater;
       releaseUpdater.autoDownload = true;
       releaseUpdater.autoInstallOnAppQuit = false;
@@ -326,6 +331,7 @@ if (!app.requestSingleInstanceLock()) {
     const notifications = new Map();
     let notificationShortcutReady = false;
     function ensureNotificationShortcut() {
+      if (microsoftStore) return true; // The package's Start entry supplies its identity.
       if (process.platform !== 'win32' || notificationShortcutReady) return true;
       const programs = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
       const shortcut = path.join(programs, customProfile ? 'Wayfarer Test.lnk' : 'Wayfarer.lnk');

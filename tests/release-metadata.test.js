@@ -10,6 +10,11 @@ function fixture(t, signature = 'NotSigned') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wayfarer-release-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, 'release'));
+  fs.mkdirSync(path.join(root, 'release', 'win-unpacked', 'resources'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'src', 'assets', 'icons'), { recursive: true });
+  const icon = Buffer.from('synthetic icon bytes');
+  fs.writeFileSync(path.join(root, 'src', 'assets', 'icons', 'wayfarer-diamond-tick.ico'), icon);
+  fs.writeFileSync(path.join(root, 'release', 'win-unpacked', 'resources', 'wayfarer-diamond-tick.ico'), icon);
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ version: '2.1.9' }));
   const filename = 'Wayfarer-Setup-2.1.9-x64.exe';
   const installer = Buffer.from('synthetic installer bytes');
@@ -44,4 +49,10 @@ test('release metadata rejects a stale updater manifest or invalid signature', t
   assert.throws(stale.prepare, /Updater metadata does not match/);
   assert.throws(fixture(t, 'HashMismatch').prepare, /signature could not be validated/);
   assert.doesNotMatch(fixture(t, 'Valid').prepare().note, /unsigned/i);
+});
+
+test('release metadata rejects a packaged app without the icon', t => {
+  const release = fixture(t);
+  fs.rmSync(path.join(release.root, 'release', 'win-unpacked', 'resources', 'wayfarer-diamond-tick.ico'));
+  assert.throws(release.prepare, /missing its taskbar icon/);
 });
